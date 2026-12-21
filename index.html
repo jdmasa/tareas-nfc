@@ -13,20 +13,13 @@
 </head>
 <body>
   <main class="app">
-    <header class="topbar">
-      <button id="advancedBtn" type="button" class="icon-btn secondary" aria-label="Avanzado" title="Avanzado">⚙️</button>
-    </header>
-
     <!-- Vista principal: lo importante para los niños -->
     <div id="kidView">
-      <section class="panel card-panel">
-        <div class="row between">
-          <h2>💳 Tarjeta</h2>
-          <div>
-            <button id="readBtn" class="primary big">📶 Leer tarjeta</button>
-            <button id="closeCardBtn" type="button" class="icon-btn danger" hidden aria-label="Cerrar tarjeta" title="Cerrar tarjeta">✕</button>
-          </div>
-        </div>
+      <div class="view-toolbar">
+        <button id="readBtn" class="primary big">📶 Leer tarjeta</button>
+        <button id="closeCardBtn" type="button" class="icon-btn danger" hidden aria-label="Cerrar tarjeta" title="Cerrar tarjeta">✕</button>
+        <button id="advancedBtn" type="button" class="icon-btn secondary" aria-label="Avanzado" title="Avanzado">⚙️</button>
+      </div>
         <div id="cardEmpty" class="empty">
           <div class="empty-icon">👆</div>
           <p>Acerca la tarjeta al móvil para ver los puntos de tu hijo/a.</p>
@@ -45,7 +38,6 @@
           <h3>Últimos movimientos</h3>
           <ul id="historyList" class="history"></ul>
         </article>
-      </section>
     </div>
 
     <!-- Vista avanzada: gestión del saldo, tarjeta y ajustes (tras el engranaje) -->

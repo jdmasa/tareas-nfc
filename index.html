@@ -17,119 +17,148 @@
       <div>
         <p class="eyebrow">Monedero de tareas</p>
         <h1>🏠 Tareas NFC</h1>
-        <p class="sub">Acerca la tarjeta de cada niño para sumar puntos. Sin cuentas y sin nube: los puntos viven en la tarjeta.</p>
+        <p class="sub">Acerca la tarjeta de cada niño para ver sus puntos. Sin cuentas y sin nube: los puntos viven en la tarjeta.</p>
       </div>
-      <div id="nfcStatus" class="nfc-status" role="status">Comprobando NFC…</div>
+      <div class="hero-actions">
+        <div id="nfcStatus" class="nfc-status" role="status">Comprobando NFC…</div>
+        <button id="advancedBtn" type="button" class="secondary big">⚙️ Avanzado</button>
+      </div>
     </header>
 
-    <section class="panel parent-bar" aria-label="Control parental">
-      <div>
-        <strong>🔐 Control parental</strong>
-        <span id="lockState">Bloqueado. PIN inicial: <b>1234</b></span>
-      </div>
-      <form id="unlockForm" class="inline-form">
-        <input id="pinInput" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" aria-label="PIN parental">
-        <button id="unlockBtn" type="submit">Desbloquear</button>
-        <button id="lockBtn" type="button" hidden>Bloquear</button>
-      </form>
-    </section>
-
-    <section class="panel card-panel">
-      <div class="row between">
-        <h2>💳 Tarjeta</h2>
-        <button id="readBtn" class="primary big">📶 Leer tarjeta</button>
-      </div>
-      <div id="cardEmpty" class="empty">
-        <div class="empty-icon">👆</div>
-        <p>Acerca la tarjeta al móvil para ver los puntos de tu hijo/a.</p>
-      </div>
-      <article id="cardView" class="child-card" hidden>
-        <div class="child-head">
-          <div id="childAvatar" class="avatar">⭐</div>
-          <div>
-            <h2 id="childName">—</h2>
-            <p id="childMeta" class="muted"></p>
-          </div>
-          <div class="balance"><span id="pointsValue">0</span><small>puntos</small></div>
+    <!-- Vista principal: lo importante para los niños -->
+    <div id="kidView">
+      <section class="panel card-panel">
+        <div class="row between">
+          <h2>💳 Tarjeta</h2>
+          <button id="readBtn" class="primary big">📶 Leer tarjeta</button>
         </div>
-        <div id="achievements" class="achievements" aria-label="Logros individuales"></div>
-        <h3>Últimos movimientos</h3>
-        <ul id="historyList" class="history"></ul>
-        <p id="payloadInfo" class="muted small"></p>
-        <button id="rewriteBtn" type="button" class="secondary rewrite-btn">🔄 Actualizar esta tarjeta (abrir la app al pasarla)</button>
-      </article>
-    </section>
+        <div id="cardEmpty" class="empty">
+          <div class="empty-icon">👆</div>
+          <p>Acerca la tarjeta al móvil para ver los puntos de tu hijo/a.</p>
+        </div>
+        <article id="cardView" class="child-card" hidden>
+          <div class="child-head">
+            <div id="childAvatar" class="avatar">⭐</div>
+            <div>
+              <h2 id="childName">—</h2>
+              <p id="childMeta" class="muted"></p>
+            </div>
+            <div class="balance"><span id="pointsValue">0</span><small>puntos</small></div>
+          </div>
+          <p id="nextGoal" class="next-goal"></p>
+          <div id="achievements" class="achievements" aria-label="Logros individuales"></div>
+          <h3>Últimos movimientos</h3>
+          <ul id="historyList" class="history"></ul>
+        </article>
+      </section>
+    </div>
 
-    <section class="panel">
-      <h2>✅ Tarea hecha</h2>
-      <p class="muted">Pulsa una tarea y acerca otra vez la tarjeta para guardar los puntos.</p>
-      <div id="taskGrid" class="action-grid"></div>
-    </section>
+    <!-- Vista avanzada: gestión del saldo, tarjeta y ajustes (tras el engranaje) -->
+    <div id="advancedView" hidden>
+      <div class="advanced-head">
+        <button id="backBtn" type="button" class="primary big">← Volver</button>
+        <h2 class="advanced-title">⚙️ Avanzado</h2>
+      </div>
 
-    <section class="panel">
-      <h2>🎁 Premios</h2>
-      <p class="muted">Solo se canjean si hay puntos suficientes y con el control parental desbloqueado.</p>
-      <div id="rewardGrid" class="action-grid"></div>
-    </section>
-
-    <section class="panel grid-2">
-      <div>
-        <h2>↩️ Corregir</h2>
-        <button id="undoBtn" class="secondary big wide">Deshacer último movimiento</button>
-        <form id="manualForm" class="manual-form">
-          <input id="manualReason" type="text" value="Ajuste" aria-label="Motivo del ajuste">
-          <input id="manualPoints" type="number" min="1" max="999" value="5" aria-label="Puntos del ajuste">
-          <button type="button" id="manualAddBtn" class="secondary">+ Sumar</button>
-          <button type="button" id="manualSubBtn" class="danger">− Restar</button>
+      <section class="panel parent-bar" aria-label="Control parental">
+        <div>
+          <strong>🔐 Control parental</strong>
+          <span id="lockState">Bloqueado. PIN inicial: <b>1234</b></span>
+        </div>
+        <form id="unlockForm" class="inline-form">
+          <input id="pinInput" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" aria-label="PIN parental">
+          <button id="unlockBtn" type="submit">Desbloquear</button>
+          <button id="lockBtn" type="button" hidden>Bloquear</button>
         </form>
-      </div>
-      <div>
-        <h2>✨ Nueva tarjeta</h2>
-        <form id="createForm" class="create-form">
-          <input id="newChildName" type="text" placeholder="Nombre del niño/a" required maxlength="24">
-          <select id="newChildAvatar" aria-label="Avatar">
-            <option value="🦁">🦁 León</option>
-            <option value="🐶">🐶 Perro</option>
-            <option value="🚀">🚀 Cohete</option>
-            <option value="🌟">⭐ Estrella</option>
-            <option value="🐸">🐸 Rana</option>
-            <option value="🦄">🦄 Unicornio</option>
-          </select>
-          <button type="submit" class="primary">Escribir tarjeta nueva</button>
-        </form>
-        <p class="muted small">Necesitas una tarjeta NTAG215 en blanco. En modo demo (sin NFC) se guarda una tarjeta simulada en este navegador.</p>
-      </div>
-    </section>
+      </section>
 
-    <details id="settingsPanel" class="panel">
-      <summary><strong>⚙️ Ajustes: tareas, premios y PIN</strong> <span class="muted">(se guarda solo en este móvil)</span></summary>
+      <nav class="tabs" role="tablist" aria-label="Secciones avanzadas">
+        <button type="button" class="tab-btn active" data-target="tabPoints" role="tab" aria-selected="true">⭐ Puntos y premios</button>
+        <button type="button" class="tab-btn" data-target="tabCard" role="tab" aria-selected="false">💳 Tarjeta</button>
+        <button type="button" class="tab-btn" data-target="tabSettings" role="tab" aria-selected="false">⚙️ Ajustes</button>
+      </nav>
 
-      <div class="settings-block">
-        <h3>🔐 Cambiar PIN</h3>
-        <form id="pinForm" class="inline-form">
-          <input id="newPinInput" type="password" inputmode="numeric" placeholder="Nuevo PIN (4+ dígitos)" minlength="4" aria-label="Nuevo PIN">
-          <button type="submit" class="secondary">Guardar PIN</button>
-        </form>
-      </div>
+      <div id="tabPoints">
+        <section class="panel">
+          <h2>✅ Tarea hecha</h2>
+          <p class="muted">Pulsa una tarea y acerca otra vez la tarjeta para guardar los puntos.</p>
+          <div id="taskGrid" class="action-grid"></div>
+        </section>
 
-      <div class="settings-block">
-        <div class="row between"><h3>✅ Tareas</h3><button id="addTaskBtn" type="button" class="secondary small-btn">+ Añadir tarea</button></div>
-        <div id="taskEditor"></div>
+        <section class="panel">
+          <h2>🎁 Premios</h2>
+          <p class="muted">Solo se canjean si hay puntos suficientes y con el control parental desbloqueado.</p>
+          <div id="rewardGrid" class="action-grid"></div>
+        </section>
+
+        <section class="panel">
+          <h2>↩️ Corregir</h2>
+          <button id="undoBtn" class="secondary big wide">Deshacer último movimiento</button>
+          <form id="manualForm" class="manual-form">
+            <input id="manualReason" type="text" value="Ajuste" aria-label="Motivo del ajuste">
+            <input id="manualPoints" type="number" min="1" max="999" value="5" aria-label="Puntos del ajuste">
+            <button type="button" id="manualAddBtn" class="secondary">+ Sumar</button>
+            <button type="button" id="manualSubBtn" class="danger">− Restar</button>
+          </form>
+        </section>
       </div>
 
-      <div class="settings-block">
-        <div class="row between"><h3>🎁 Premios</h3><button id="addRewardBtn" type="button" class="secondary small-btn">+ Añadir premio</button></div>
-        <div id="rewardEditor"></div>
+      <div id="tabCard" hidden>
+        <section class="panel">
+          <h2>✨ Nueva tarjeta</h2>
+          <form id="createForm" class="create-form">
+            <input id="newChildName" type="text" placeholder="Nombre del niño/a" required maxlength="24">
+            <select id="newChildAvatar" aria-label="Avatar">
+              <option value="🦁">🦁 León</option>
+              <option value="🐶">🐶 Perro</option>
+              <option value="🚀">🚀 Cohete</option>
+              <option value="🌟">⭐ Estrella</option>
+              <option value="🐸">🐸 Rana</option>
+              <option value="🦄">🦄 Unicornio</option>
+            </select>
+            <button type="submit" class="primary">Escribir tarjeta nueva</button>
+          </form>
+          <p class="muted small">Necesitas una tarjeta NTAG215 o Classic 1K formateada como NDEF. En modo demo (sin NFC) se guarda una tarjeta simulada en este navegador.</p>
+        </section>
+
+        <section class="panel">
+          <h2>🔄 Formato de la tarjeta</h2>
+          <p class="muted">Reescribe la tarjeta leída (sin cambiar puntos) en el formato actual: al pasarla con la app cerrada se abrirá esta web.</p>
+          <button id="rewriteBtn" type="button" class="secondary big">Actualizar esta tarjeta</button>
+          <p id="payloadInfo" class="muted small"></p>
+        </section>
       </div>
 
-      <div class="row wrap">
-        <button id="saveSettingsBtn" type="button" class="primary">💾 Guardar ajustes</button>
-        <button id="exportBtn" type="button" class="secondary">⬇️ Exportar copia</button>
-        <label class="file-btn secondary">⬆️ Importar copia <input id="importFile" type="file" accept="application/json,.json" hidden></label>
-        <button id="resetSettingsBtn" type="button" class="danger ghost">Restaurar valores por defecto</button>
-      </div>
-      <p class="muted small">La copia exportada sirve para llevar estos ajustes a otro móvil. Los puntos importantes no están aquí: están en cada tarjeta.</p>
-    </details>
+      <section id="tabSettings" class="panel" hidden>
+        <h2>⚙️ Ajustes <span class="muted small">(se guarda solo en este móvil)</span></h2>
+
+        <div class="settings-block">
+          <h3>🔐 Cambiar PIN</h3>
+          <form id="pinForm" class="inline-form">
+            <input id="newPinInput" type="password" inputmode="numeric" placeholder="Nuevo PIN (4+ dígitos)" minlength="4" aria-label="Nuevo PIN">
+            <button type="submit" class="secondary">Guardar PIN</button>
+          </form>
+        </div>
+
+        <div class="settings-block">
+          <div class="row between"><h3>✅ Tareas</h3><button id="addTaskBtn" type="button" class="secondary small-btn">+ Añadir tarea</button></div>
+          <div id="taskEditor"></div>
+        </div>
+
+        <div class="settings-block">
+          <div class="row between"><h3>🎁 Premios</h3><button id="addRewardBtn" type="button" class="secondary small-btn">+ Añadir premio</button></div>
+          <div id="rewardEditor"></div>
+        </div>
+
+        <div class="row wrap">
+          <button id="saveSettingsBtn" type="button" class="primary">💾 Guardar ajustes</button>
+          <button id="exportBtn" type="button" class="secondary">⬇️ Exportar copia</button>
+          <label class="file-btn secondary">⬆️ Importar copia <input id="importFile" type="file" accept="application/json,.json" hidden></label>
+          <button id="resetSettingsBtn" type="button" class="danger ghost">Restaurar valores por defecto</button>
+        </div>
+        <p class="muted small">La copia exportada sirve para llevar estos ajustes a otro móvil. Los puntos importantes no están aquí: están en cada tarjeta.</p>
+      </section>
+    </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <div id="celebration" class="celebration" aria-hidden="true"></div>

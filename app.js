@@ -297,6 +297,11 @@ function renderCard() {
     return '<span class="badge' + (done ? "" : " locked") + '">' + (done ? a.icon : "🔒") + " " + a.label + "</span>";
   }).join("");
 
+  const nextGoal = ACHIEVEMENTS.find((a) => !a.done(currentCard));
+  $("nextGoal").textContent = nextGoal
+    ? "🎯 Siguiente logro: " + nextGoal.icon + " " + nextGoal.label
+    : "🏆 ¡Todos los logros conseguidos!";
+
   const list = $("historyList");
   if (!currentCard.history.length) {
     list.innerHTML = '<li><span>Sin movimientos todavía</span><span>—</span></li>';
@@ -395,6 +400,32 @@ function init() {
   renderEditors();
   renderActions();
   renderCard();
+
+  // Vistas: principal (niños) y avanzado (gestión, tras el engranaje) con pestañas.
+  const showAdvanced = () => {
+    $("kidView").hidden = true;
+    $("advancedView").hidden = false;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const showKid = () => {
+    $("advancedView").hidden = true;
+    $("kidView").hidden = false;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  $("advancedBtn").addEventListener("click", showAdvanced);
+  $("backBtn").addEventListener("click", showKid);
+  document.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tab-btn").forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", active ? "true" : "false");
+      });
+      ["tabPoints", "tabCard", "tabSettings"].forEach((id) => {
+        $(id).hidden = id !== btn.dataset.target;
+      });
+    });
+  });
 
   // Apertura desde el registro URI de una tarjeta: se intenta leer sin tocar
   // nada (autoescaneo al final de init). Si Chrome lo rechaza por falta de

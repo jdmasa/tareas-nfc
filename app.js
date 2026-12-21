@@ -128,6 +128,24 @@ function payloadBytes(state) {
   return new TextEncoder().encode(JSON.stringify(state)).length;
 }
 
+// URL de la propia app que se escribe como primer registro NDEF (URI).
+// Al pasar la tarjeta con la web cerrada, Android abre esta dirección en vez de
+// mostrar el JSON. El JSON de puntos sigue viajando en el segundo registro (texto).
+function appCardUrl() {
+  try {
+    const u = new URL("./index.html", window.location.href);
+    u.searchParams.set("origen", "tarjeta");
+    return u.href;
+  } catch {
+    return window.location.href;
+  }
+}
+
+function cardDataBytes(state) {
+  // Aproximación conservadora: JSON + URL sin comprimir + cabeceras NDEF.
+  return payloadBytes(state) + appCardUrl().length + 16;
+}
+
 // ---------- Lectura / escritura NFC (con modo demo si no hay Web NFC) ----------
 
 function parseCardFromEvent(event) {
@@ -172,8 +190,8 @@ async function readCard() {
 
 async function writeCard(state) {
   const json = JSON.stringify(state);
-  const bytes = payloadBytes(state);
-  if (bytes > 640) throw new Error("Los datos ocupan " + bytes + " bytes: demasiados para una NTAG215. Reduce el historial.");
+  const bytes = cardDataBytes(state);
+  if (bytes > 640) throw new Error("Los datos ocupan " + bytes + " bytes: demasiados para la tarjeta. Reduce el historial.");
   if (!NFC_SUPPORTED) {
     localStorage.setItem(DEMO_CARD_KEY, json);
     return;
@@ -182,7 +200,12 @@ async function writeCard(state) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);
   try {
-    await ndef.write({ records: [{ recordType: "text", data: json }] }, { signal: controller.signal });
+    await ndef.write({
+      records: [
+        { recordType: "url", data: appCardUrl() },
+        { recordType: "text", data: json },
+      ],
+    }, { signal: controller.signal });
   } catch (e) {
     if (e.name === "AbortError") throw new Error("Tiempo agotado esperando la tarjeta. No se ha guardado nada.");
     throw e;
@@ -284,7 +307,9 @@ function renderCard() {
       return "<li><span>" + escapeHtml(h.r) + '</span><span class="' + cls + '">' + sign + Math.abs(h.d) + " ⭐</span></li>";
     }).join("");
   }
-  $("payloadInfo").textContent = "Datos en la tarjeta: " + payloadBytes(currentCard) + " bytes · secuencia " + currentCard.seq;
+  $("payloadInfo").textContent = "Datos en la tarjeta: " + cardDataBytes(currentCard) + " bytes · secuencia " + currentCard.seq;
+  const rewriteBtn = $("rewriteBtn");
+  if (rewriteBtn) rewriteBtn.disabled = busy;
 }
 
 function escapeHtml(s) {
@@ -371,6 +396,15 @@ function init() {
   renderActions();
   renderCard();
 
+  // Apertura desde el registro URI de una tarjeta: destacar el botón de leer
+  // (Chrome exige el gesto del usuario y un segundo toque físico para leer).
+  if (new URLSearchParams(window.location.search).get("origen") === "tarjeta") {
+    $("readBtn").classList.add("pulse-attention");
+    const emptyText = document.querySelector("#cardEmpty p");
+    if (emptyText) emptyText.textContent = "Has llegado desde la tarjeta 👋 Toca «Leer tarjeta» y acércala otra vez.";
+    setTimeout(() => toast("💳 Tarjeta detectada: toca «Leer tarjeta» y acércala otra vez."), 400);
+  }
+
   $("unlockForm").addEventListener("submit", (e) => {
     e.preventDefault();
     const pin = $("pinInput").value;
@@ -408,6 +442,27 @@ function init() {
     } finally {
       busy = false;
       renderActions();
+    }
+  });
+
+  // Reescribe la tarjeta actual con el mismo estado pero en formato nuevo
+  // (URI de la app + JSON), para que Android la abra al pasarla. Sin tocar puntos.
+  $("rewriteBtn").addEventListener("click", async () => {
+    if (!currentCard) { toast("📶 Primero lee una tarjeta.", true); return; }
+    if (!requireUnlocked() || busy) return;
+    busy = true;
+    renderActions();
+    renderCard();
+    toast(NFC_SUPPORTED ? "📶 Acerca la misma tarjeta para actualizarla…" : "🧪 Actualizando la tarjeta demo…");
+    try {
+      await writeCard(clone(currentCard));
+      toast("🔄 Tarjeta actualizada: al pasarla se abrirá la app. Puntos intactos: " + currentCard.points + " ⭐");
+    } catch (e) {
+      toast("❌ No se ha actualizado la tarjeta: " + e.message, true);
+    } finally {
+      busy = false;
+      renderActions();
+      renderCard();
     }
   });
 

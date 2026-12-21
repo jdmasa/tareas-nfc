@@ -13,16 +13,8 @@
 </head>
 <body>
   <main class="app">
-    <header class="hero">
-      <div>
-        <p class="eyebrow">Monedero de tareas</p>
-        <h1>🏠 Tareas NFC</h1>
-        <p class="sub">Acerca la tarjeta de cada niño para ver sus puntos. Sin cuentas y sin nube: los puntos viven en la tarjeta.</p>
-      </div>
-      <div class="hero-actions">
-        <div id="nfcStatus" class="nfc-status" role="status">Comprobando NFC…</div>
-        <button id="advancedBtn" type="button" class="secondary big">⚙️ Avanzado</button>
-      </div>
+    <header class="topbar">
+      <button id="advancedBtn" type="button" class="icon-btn secondary" aria-label="Avanzado" title="Avanzado">⚙️</button>
     </header>
 
     <!-- Vista principal: lo importante para los niños -->
@@ -30,7 +22,10 @@
       <section class="panel card-panel">
         <div class="row between">
           <h2>💳 Tarjeta</h2>
-          <button id="readBtn" class="primary big">📶 Leer tarjeta</button>
+          <div>
+            <button id="readBtn" class="primary big">📶 Leer tarjeta</button>
+            <button id="closeCardBtn" type="button" class="icon-btn danger" hidden aria-label="Cerrar tarjeta" title="Cerrar tarjeta">✕</button>
+          </div>
         </div>
         <div id="cardEmpty" class="empty">
           <div class="empty-icon">👆</div>

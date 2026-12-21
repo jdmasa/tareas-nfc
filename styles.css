@@ -103,7 +103,9 @@ details.panel summary { cursor: pointer; font-size: 1.1rem; }
 }
 .action-btn span { overflow-wrap: anywhere; }
 [hidden] { display: none !important; }
-.hero-actions { display: flex; flex-direction: column; gap: 10px; align-items: flex-end; }
+.topbar { display: flex; justify-content: flex-end; padding: 2px 2px 0; }
+.icon-btn { width: 52px; height: 52px; border-radius: 50%; font-size: 1.45rem; line-height: 1; padding: 0; display: inline-grid; place-items: center; }
+.icon-btn.danger { font-size: 1.05rem; }
 .advanced-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
 .advanced-title { margin: 0; }
 .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0; }

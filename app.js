@@ -285,6 +285,9 @@ function renderCard() {
   const hasCard = !!currentCard;
   $("cardEmpty").hidden = hasCard;
   $("cardView").hidden = !hasCard;
+  // Toggle: sin tarjeta se muestra «Leer tarjeta»; con tarjeta, una ✕ para cerrarla.
+  $("readBtn").hidden = hasCard;
+  $("closeCardBtn").hidden = !hasCard;
   if (!hasCard) return;
   $("childAvatar").textContent = currentCard.avatar;
   $("childName").textContent = currentCard.name;
@@ -387,16 +390,6 @@ function collectEditor(container) {
 // ---------- Eventos ----------
 
 function init() {
-  const status = $("nfcStatus");
-  if (NFC_SUPPORTED) {
-    status.textContent = "📶 NFC listo";
-    status.classList.add("ok");
-  } else {
-    status.textContent = "🧪 Modo demo (sin Web NFC)";
-    status.classList.add("warn");
-    status.title = "Web NFC requiere Chrome en Android y conexión segura (https). En este dispositivo se usa una tarjeta simulada en el navegador.";
-  }
-
   renderEditors();
   renderActions();
   renderCard();
@@ -485,6 +478,14 @@ function init() {
   }
 
   $("readBtn").addEventListener("click", () => startRead(false));
+
+  // Cerrar la tarjeta actual: vuelve al estado vacío y al botón «Leer tarjeta»
+  // (no borra nada de la tarjeta física, solo descarga la vista).
+  $("closeCardBtn").addEventListener("click", () => {
+    currentCard = null;
+    renderCard();
+    renderActions();
+  });
 
   // Reescribe la tarjeta actual con el mismo estado pero en formato nuevo
   // (URI de la app + JSON), para que Android la abra al pasarla. Sin tocar puntos.

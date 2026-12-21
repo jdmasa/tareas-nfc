@@ -547,6 +547,29 @@ function init() {
     }
   });
 
+  // Actualización forzada de la PWA: fuera service worker y cachés de la app,
+  // se vuelve a registrar y se recarga con un parámetro anti-caché.
+  $("forceUpdateBtn").addEventListener("click", async () => {
+    const btn = $("forceUpdateBtn");
+    btn.disabled = true;
+    btn.textContent = "⏳ Actualizando…";
+    toast("🔄 Buscando la versión nueva de la app…");
+    try {
+      if ("serviceWorker" in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+        const keys = await caches.keys();
+        await Promise.all(keys.filter((k) => k.startsWith("tareas-nfc")).map((k) => caches.delete(k)));
+        await navigator.serviceWorker.register("./sw.js").catch(() => {});
+      }
+    } catch {
+      // Sin SW tampoco pasa nada: la recarga anti-caché de abajo basta.
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set("v", Date.now().toString());
+    window.location.replace(url.href);
+  });
+
   $("pinForm").addEventListener("submit", (e) => {
     e.preventDefault();
     if (!requireUnlocked()) return;

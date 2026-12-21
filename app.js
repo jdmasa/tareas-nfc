@@ -308,8 +308,6 @@ function renderCard() {
     }).join("");
   }
   $("payloadInfo").textContent = "Datos en la tarjeta: " + cardDataBytes(currentCard) + " bytes · secuencia " + currentCard.seq;
-  const rewriteBtn = $("rewriteBtn");
-  if (rewriteBtn) rewriteBtn.disabled = busy;
 }
 
 function escapeHtml(s) {
@@ -345,6 +343,8 @@ function renderActions() {
   }
 
   $("undoBtn").disabled = busy || !currentCard || !currentCard.history.length;
+  const rewriteBtn = $("rewriteBtn");
+  if (rewriteBtn) rewriteBtn.disabled = busy || !currentCard;
 }
 
 function editorRow(item) {

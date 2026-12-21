@@ -2,12 +2,13 @@
 
 // Service worker de Tareas NFC: cachea el app shell para que la PWA instalada
 // funcione sin conexión. Al cambiar assets, subir el número de versión.
-const CACHE = "tareas-nfc-v8";
+const CACHE = "tareas-nfc-v9";
 const ASSETS = [
   "./",
   "./index.html",
   "./app.js",
   "./styles.css",
+  "./tareas.json",
   "./manifest.json",
   "./icon-192.png",
   "./icon-512.png",
@@ -31,6 +32,23 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || new URL(request.url).origin !== self.location.origin) return;
+
+  // El catálogo se lee siempre de la red si hay conexión (editable en el repo);
+  // la caché es solo el respaldo sin conexión.
+  if (new URL(request.url).pathname.endsWith("/tareas.json")) {
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          if (res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((cache) => cache.put(request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
 
   if (request.mode === "navigate") {
     // Navegaciones: red primero, caché como respaldo sin conexión.

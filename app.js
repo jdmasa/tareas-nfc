@@ -43,6 +43,12 @@ const clone = (obj) => JSON.parse(JSON.stringify(obj));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 let settings = loadSettings();
+const HAD_SAVED_SETTINGS = (() => {
+  try { return !!localStorage.getItem(SETTINGS_KEY); } catch { return false; }
+})();
+// Catálogo (tareas/premios) por defecto: primero el del código; si hay un
+// tareas.json en el servidor, ese pasa a ser la base (ver loadExternalCatalog).
+let catalogDefaults = { tasks: clone(DEFAULT_SETTINGS.tasks), rewards: clone(DEFAULT_SETTINGS.rewards) };
 let currentCard = null;
 let unlocked = false;
 let busy = false;
@@ -65,6 +71,39 @@ function loadSettings() {
 
 function saveSettings() {
   localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}
+
+function sanitizeCatalog(data) {
+  const src = (data && data.settings) || data;
+  if (!src || !Array.isArray(src.tasks) || !Array.isArray(src.rewards)) return null;
+  const clean = (items) => items.map((item) => ({
+    id: String(item?.id || uid()),
+    icon: String(item?.icon || "⭐").slice(0, 8),
+    name: String(item?.name || "").trim().slice(0, 40),
+    points: Math.floor(Number(item?.points) || 0),
+  })).filter((item) => item.name && item.points > 0 && item.points <= 9999);
+  const tasks = clean(src.tasks);
+  const rewards = clean(src.rewards);
+  return tasks.length && rewards.length ? { tasks, rewards } : null;
+}
+
+// Lee tareas.json (raíz del repo, editable a mano o desde GitHub).
+// Precedencia: si este móvil ya guardó ajustes a mano, mandan esos; si no,
+// el catálogo del archivo. Sin conexión/red, quedan los valores del código.
+async function loadExternalCatalog() {
+  try {
+    const res = await fetch("./tareas.json", { cache: "no-store" });
+    if (!res.ok) return;
+    const catalog = sanitizeCatalog(await res.json());
+    if (!catalog) return;
+    catalogDefaults = catalog;
+    if (!HAD_SAVED_SETTINGS) {
+      settings.tasks = clone(catalog.tasks);
+      settings.rewards = clone(catalog.rewards);
+    }
+  } catch {
+    /* sin archivo o sin red: se usan los valores por defecto del código */
+  }
 }
 
 function hashPin(pin) {
@@ -389,7 +428,8 @@ function collectEditor(container) {
 
 // ---------- Eventos ----------
 
-function init() {
+async function init() {
+  await loadExternalCatalog();
   renderEditors();
   renderActions();
   renderCard();
@@ -603,6 +643,8 @@ function init() {
     if (!requireUnlocked()) return;
     if (!confirm("¿Restaurar tareas, premios y PIN (1234) por defecto?")) return;
     settings = clone(DEFAULT_SETTINGS);
+    settings.tasks = clone(catalogDefaults.tasks);
+    settings.rewards = clone(catalogDefaults.rewards);
     unlocked = false;
     saveSettings();
     $("lockState").innerHTML = 'Bloqueado. PIN inicial: <b>1234</b>';

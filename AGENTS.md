@@ -25,4 +25,4 @@
 
 ## Estado pendiente
 
-- La lectura/escritura NFC real solo está verificada en modo demo en escritorio; falta la prueba en Android + tarjeta NTAG215 real (fase 0 del plan). Si falla el formato NDEF en un modelo concreto de tarjeta, el ajuste va en `readCard`/`writeCard`, no en el resto de la app.
+- Confirmado por el usuario: Chrome en Android funciona con tarjetas NXP MIFARE Classic 1K formateadas como NDEF (además del modo demo en escritorio). Las NTAG215 (Type 2) siguen siendo la opción estándar sin formatear. Si una tarjeta concreta falla, el ajuste va en `readCard`/`writeCard`, no en el resto de la app.

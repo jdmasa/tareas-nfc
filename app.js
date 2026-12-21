@@ -1,0 +1,539 @@
+"use strict";
+
+const SETTINGS_KEY = "tareas-nfc.settings.v1";
+const DEMO_CARD_KEY = "tareas-nfc.demo-card.v1";
+const HISTORY_LIMIT = 5;
+
+const DEFAULT_SETTINGS = {
+  pinHash: null, // null = PIN inicial 1234
+  tasks: [
+    { id: "t1", icon: "🛏️", name: "Tender la cama", points: 10 },
+    { id: "t2", icon: "🧸", name: "Recoger juguetes", points: 10 },
+    { id: "t3", icon: "🍽️", name: "Poner la mesa", points: 5 },
+    { id: "t4", icon: "🧼", name: "Lavar los platos", points: 15 },
+    { id: "t5", icon: "🧹", name: "Barrer el suelo", points: 15 },
+    { id: "t6", icon: "👕", name: "Ropa sucia al cesto", points: 5 },
+    { id: "t7", icon: "🗑️", name: "Sacar la basura", points: 10 },
+    { id: "t8", icon: "👩‍🍳", name: "Ayudar a cocinar", points: 20 },
+  ],
+  rewards: [
+    { id: "r1", icon: "🎬", name: "Elegir la peli", points: 100 },
+    { id: "r2", icon: "🌳", name: "Salida al parque", points: 120 },
+    { id: "r3", icon: "📱", name: "30 min de tablet", points: 150 },
+    { id: "r4", icon: "🍕", name: "Elegir la cena", points: 180 },
+    { id: "r5", icon: "🍦", name: "Helado", points: 200 },
+    { id: "r6", icon: "🎁", name: "Juguete pequeño", points: 500 },
+  ],
+};
+
+const ACHIEVEMENTS = [
+  { icon: "🌱", label: "Primera tarea", done: (s) => s.tasks >= 1 },
+  { icon: "⭐", label: "50 puntos totales", done: (s) => s.total >= 50 },
+  { icon: "🔥", label: "10 tareas", done: (s) => s.tasks >= 10 },
+  { icon: "💯", label: "100 puntos totales", done: (s) => s.total >= 100 },
+  { icon: "🎁", label: "Primer premio", done: (s) => s.rewards >= 1 },
+  { icon: "🏆", label: "250 puntos totales", done: (s) => s.total >= 250 },
+  { icon: "👑", label: "25 tareas", done: (s) => s.tasks >= 25 },
+  { icon: "💎", label: "500 puntos totales", done: (s) => s.total >= 500 },
+];
+
+const NFC_SUPPORTED = "NDEFReader" in window && window.isSecureContext;
+const $ = (id) => document.getElementById(id);
+const clone = (obj) => JSON.parse(JSON.stringify(obj));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+let settings = loadSettings();
+let currentCard = null;
+let unlocked = false;
+let busy = false;
+let toastTimer = null;
+
+function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    if (!raw) return clone(DEFAULT_SETTINGS);
+    const parsed = JSON.parse(raw);
+    return {
+      pinHash: parsed.pinHash ?? null,
+      tasks: Array.isArray(parsed.tasks) && parsed.tasks.length ? parsed.tasks : clone(DEFAULT_SETTINGS.tasks),
+      rewards: Array.isArray(parsed.rewards) && parsed.rewards.length ? parsed.rewards : clone(DEFAULT_SETTINGS.rewards),
+    };
+  } catch {
+    return clone(DEFAULT_SETTINGS);
+  }
+}
+
+function saveSettings() {
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+}
+
+function hashPin(pin) {
+  const s = "tareas-nfc:" + pin;
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+  return h.toString(16);
+}
+
+function pinIsCorrect(pin) {
+  return hashPin(pin) === (settings.pinHash ?? hashPin("1234"));
+}
+
+function toast(message, isError = false) {
+  const el = $("toast");
+  el.textContent = message;
+  el.classList.toggle("error", isError);
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3800);
+}
+
+function celebrate() {
+  const el = $("celebration");
+  el.textContent = "🎉⭐🎊";
+  el.classList.remove("go");
+  void el.offsetWidth;
+  el.classList.add("go");
+  setTimeout(() => el.classList.remove("go"), 1000);
+}
+
+function requireUnlocked() {
+  if (unlocked) return true;
+  toast("🔐 Desbloquea el control parental primero (PIN inicial: 1234).", true);
+  $("pinInput").focus();
+  $("pinInput").scrollIntoView({ behavior: "smooth", block: "center" });
+  return false;
+}
+
+function normalizeCard(raw) {
+  if (!raw || raw.app !== "tareas-nfc") throw new Error("Esta tarjeta no es de Tareas NFC.");
+  return {
+    app: "tareas-nfc",
+    v: 1,
+    name: String(raw.name || "Sin nombre").slice(0, 24),
+    avatar: String(raw.avatar || "⭐"),
+    points: Math.max(0, Math.floor(Number(raw.points) || 0)),
+    total: Math.max(0, Math.floor(Number(raw.total) || 0)),
+    tasks: Math.max(0, Math.floor(Number(raw.tasks) || 0)),
+    rewards: Math.max(0, Math.floor(Number(raw.rewards) || 0)),
+    seq: Math.max(0, Math.floor(Number(raw.seq) || 0)),
+    history: Array.isArray(raw.history) ? raw.history.slice(-HISTORY_LIMIT) : [],
+  };
+}
+
+function newCardState(name, avatar) {
+  return normalizeCard({ app: "tareas-nfc", v: 1, name, avatar, points: 0, total: 0, tasks: 0, rewards: 0, seq: 0, history: [] });
+}
+
+function payloadBytes(state) {
+  return new TextEncoder().encode(JSON.stringify(state)).length;
+}
+
+// ---------- Lectura / escritura NFC (con modo demo si no hay Web NFC) ----------
+
+function parseCardFromEvent(event) {
+  const records = event.message?.records || [];
+  for (const record of records) {
+    try {
+      const text = new TextDecoder().decode(record.data);
+      const start = text.indexOf("{");
+      if (start >= 0) return normalizeCard(JSON.parse(text.slice(start)));
+    } catch {
+      /* probar el siguiente registro */
+    }
+  }
+  throw new Error("No he encontrado los datos de Tareas NFC en esta tarjeta.");
+}
+
+async function readCard() {
+  if (!NFC_SUPPORTED) {
+    const raw = localStorage.getItem(DEMO_CARD_KEY);
+    if (!raw) throw new Error("Modo demo: primero crea una tarjeta demo abajo.");
+    return normalizeCard(JSON.parse(raw));
+  }
+  const ndef = new NDEFReader();
+  const controller = new AbortController();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error("Tiempo agotado sin leer ninguna tarjeta. Inténtalo otra vez."));
+    }, 60000);
+    ndef.addEventListener("reading", (event) => {
+      clearTimeout(timer);
+      controller.abort();
+      try { resolve(parseCardFromEvent(event)); } catch (e) { reject(e); }
+    }, { once: true });
+    ndef.addEventListener("readingerror", () => {
+      clearTimeout(timer);
+      reject(new Error("No he podido leer la tarjeta. Acerca bien el móvil a la tarjeta."));
+    }, { once: true });
+    ndef.scan({ signal: controller.signal }).catch((e) => { clearTimeout(timer); reject(e); });
+  });
+}
+
+async function writeCard(state) {
+  const json = JSON.stringify(state);
+  const bytes = payloadBytes(state);
+  if (bytes > 640) throw new Error("Los datos ocupan " + bytes + " bytes: demasiados para una NTAG215. Reduce el historial.");
+  if (!NFC_SUPPORTED) {
+    localStorage.setItem(DEMO_CARD_KEY, json);
+    return;
+  }
+  const ndef = new NDEFReader();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+  try {
+    await ndef.write({ records: [{ recordType: "text", data: json }] }, { signal: controller.signal });
+  } catch (e) {
+    if (e.name === "AbortError") throw new Error("Tiempo agotado esperando la tarjeta. No se ha guardado nada.");
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------- Lógica de movimientos ----------
+
+function applyAction(state, action) {
+  const next = clone(state);
+  if (action.type === "task") {
+    next.points += action.points;
+    next.total += action.points;
+    next.tasks += 1;
+    next.history.push({ d: action.points, r: action.name, k: "task" });
+  } else if (action.type === "reward") {
+    if (next.points < action.points) throw new Error("No hay puntos suficientes para ese premio.");
+    next.points -= action.points;
+    next.rewards += 1;
+    next.history.push({ d: -action.points, r: action.name, k: "reward" });
+  } else if (action.type === "manual") {
+    if (action.delta < 0 && next.points < -action.delta) throw new Error("No hay puntos suficientes para restar eso.");
+    next.points += action.delta;
+    next.history.push({ d: action.delta, r: action.name || "Ajuste", k: "manual" });
+  } else if (action.type === "undo") {
+    const last = next.history[next.history.length - 1];
+    if (!last) throw new Error("No hay movimientos que deshacer.");
+    next.points -= last.d;
+    if (last.k === "task") {
+      next.total = Math.max(0, next.total - last.d);
+      next.tasks = Math.max(0, next.tasks - 1);
+    } else if (last.k === "reward") {
+      next.rewards = Math.max(0, next.rewards - 1);
+    }
+    next.points = Math.max(0, next.points);
+    next.history.pop();
+  }
+  next.seq += 1;
+  next.history = next.history.slice(-HISTORY_LIMIT);
+  return next;
+}
+
+async function performAction(action, prompt) {
+  if (!currentCard) { toast("📶 Primero lee una tarjeta.", true); return; }
+  if (!requireUnlocked()) return;
+  if (busy) return;
+  let next;
+  try {
+    next = applyAction(currentCard, action);
+  } catch (e) {
+    toast(e.message, true);
+    return;
+  }
+  busy = true;
+  renderActions();
+  toast(prompt || "📶 Acerca la tarjeta otra vez para guardar…");
+  try {
+    await writeCard(next);
+    const gained = next.points > currentCard.points;
+    currentCard = next;
+    renderCard();
+    toast("✅ Guardado en la tarjeta: " + next.points + " puntos.");
+    if (gained) celebrate();
+  } catch (e) {
+    toast("❌ No se ha guardado nada: " + e.message, true);
+  } finally {
+    busy = false;
+    renderActions();
+  }
+}
+
+// ---------- Render ----------
+
+function renderCard() {
+  const hasCard = !!currentCard;
+  $("cardEmpty").hidden = hasCard;
+  $("cardView").hidden = !hasCard;
+  if (!hasCard) return;
+  $("childAvatar").textContent = currentCard.avatar;
+  $("childName").textContent = currentCard.name;
+  $("childMeta").textContent =
+    currentCard.tasks + " tareas · " + currentCard.total + " puntos ganados · " + currentCard.rewards + " premios";
+  $("pointsValue").textContent = currentCard.points;
+
+  $("achievements").innerHTML = ACHIEVEMENTS.map((a) => {
+    const done = a.done(currentCard);
+    return '<span class="badge' + (done ? "" : " locked") + '">' + (done ? a.icon : "🔒") + " " + a.label + "</span>";
+  }).join("");
+
+  const list = $("historyList");
+  if (!currentCard.history.length) {
+    list.innerHTML = '<li><span>Sin movimientos todavía</span><span>—</span></li>';
+  } else {
+    list.innerHTML = clone(currentCard.history).reverse().map((h) => {
+      const cls = h.d >= 0 ? "plus" : "minus";
+      const sign = h.d >= 0 ? "+" : "−";
+      return "<li><span>" + escapeHtml(h.r) + '</span><span class="' + cls + '">' + sign + Math.abs(h.d) + " ⭐</span></li>";
+    }).join("");
+  }
+  $("payloadInfo").textContent = "Datos en la tarjeta: " + payloadBytes(currentCard) + " bytes · secuencia " + currentCard.seq;
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function renderActions() {
+  const taskGrid = $("taskGrid");
+  taskGrid.innerHTML = "";
+  for (const task of settings.tasks) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "action-btn";
+    btn.disabled = busy || !currentCard;
+    btn.innerHTML = '<span class="icon">' + escapeHtml(task.icon) + "</span><span>" + escapeHtml(task.name) + '</span><span class="cost">+' + task.points + " ⭐</span>";
+    btn.addEventListener("click", () =>
+      performAction({ type: "task", name: task.name, points: task.points }, "📶 Acerca la tarjeta para guardar +" + task.points + " ⭐…"));
+    taskGrid.appendChild(btn);
+  }
+
+  const rewardGrid = $("rewardGrid");
+  rewardGrid.innerHTML = "";
+  for (const reward of settings.rewards) {
+    const afford = currentCard && currentCard.points >= reward.points;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "action-btn reward-btn" + (currentCard && !afford ? " cant-afford" : "");
+    btn.disabled = busy || !currentCard || !afford;
+    btn.innerHTML = '<span class="icon">' + escapeHtml(reward.icon) + "</span><span>" + escapeHtml(reward.name) + '</span><span class="cost">' + reward.points + " ⭐</span>";
+    btn.addEventListener("click", () =>
+      performAction({ type: "reward", name: reward.name, points: reward.points }, "📶 Acerca la tarjeta para canjear…"));
+    rewardGrid.appendChild(btn);
+  }
+
+  $("undoBtn").disabled = busy || !currentCard || !currentCard.history.length;
+}
+
+function editorRow(item) {
+  const row = document.createElement("div");
+  row.className = "editor-row";
+  row.innerHTML =
+    '<input class="icon-input" type="text" maxlength="4" value="' + escapeHtml(item.icon) + '" aria-label="Icono">' +
+    '<input class="name-input" type="text" maxlength="40" value="' + escapeHtml(item.name) + '" aria-label="Nombre">' +
+    '<input class="points-input" type="number" min="1" max="9999" value="' + item.points + '" aria-label="Puntos">' +
+    '<button type="button" class="danger small-btn delete-btn">🗑️</button>';
+  row.querySelector(".delete-btn").addEventListener("click", () => row.remove());
+  return row;
+}
+
+function renderEditors() {
+  const taskEditor = $("taskEditor");
+  taskEditor.innerHTML = "";
+  settings.tasks.forEach((t) => taskEditor.appendChild(editorRow(t)));
+  const rewardEditor = $("rewardEditor");
+  rewardEditor.innerHTML = "";
+  settings.rewards.forEach((r) => rewardEditor.appendChild(editorRow(r)));
+}
+
+function collectEditor(container) {
+  const items = [];
+  container.querySelectorAll(".editor-row").forEach((row) => {
+    const name = row.querySelector(".name-input").value.trim();
+    const points = Math.floor(Number(row.querySelector(".points-input").value) || 0);
+    const icon = row.querySelector(".icon-input").value.trim() || "⭐";
+    if (name && points > 0) items.push({ id: uid(), icon, name, points });
+  });
+  return items;
+}
+
+// ---------- Eventos ----------
+
+function init() {
+  const status = $("nfcStatus");
+  if (NFC_SUPPORTED) {
+    status.textContent = "📶 NFC listo";
+    status.classList.add("ok");
+  } else {
+    status.textContent = "🧪 Modo demo (sin Web NFC)";
+    status.classList.add("warn");
+    status.title = "Web NFC requiere Chrome en Android y conexión segura (https). En este dispositivo se usa una tarjeta simulada en el navegador.";
+  }
+
+  renderEditors();
+  renderActions();
+  renderCard();
+
+  $("unlockForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const pin = $("pinInput").value;
+    if (!pinIsCorrect(pin)) { toast("❌ PIN incorrecto.", true); return; }
+    unlocked = true;
+    $("pinInput").value = "";
+    $("lockState").innerHTML = "<b>Desbloqueado</b> en este dispositivo.";
+    $("unlockBtn").hidden = true;
+    $("lockBtn").hidden = false;
+    $("pinInput").hidden = true;
+    toast("🔓 Control parental desbloqueado.");
+  });
+
+  $("lockBtn").addEventListener("click", () => {
+    unlocked = false;
+    $("lockState").innerHTML = 'Bloqueado. PIN inicial: <b>1234</b>';
+    $("unlockBtn").hidden = false;
+    $("lockBtn").hidden = true;
+    $("pinInput").hidden = false;
+    toast("🔒 Bloqueado.");
+  });
+
+  $("readBtn").addEventListener("click", async () => {
+    if (busy) return;
+    busy = true;
+    renderActions();
+    toast(NFC_SUPPORTED ? "📶 Acerca la tarjeta al móvil…" : "🧪 Leyendo la tarjeta demo…");
+    try {
+      currentCard = await readCard();
+      renderCard();
+      renderActions();
+      toast("💳 Tarjeta de " + currentCard.name + ": " + currentCard.points + " ⭐");
+    } catch (e) {
+      toast("❌ " + e.message, true);
+    } finally {
+      busy = false;
+      renderActions();
+    }
+  });
+
+  $("undoBtn").addEventListener("click", () =>
+    performAction({ type: "undo" }, "📶 Acerca la tarjeta para deshacer…"));
+
+  $("manualForm").addEventListener("submit", (e) => e.preventDefault());
+  const manual = (sign) => () => {
+    const amount = Math.floor(Number($("manualPoints").value) || 0);
+    if (!amount || amount < 1) { toast("Escribe una cantidad de puntos válida.", true); return; }
+    performAction(
+      { type: "manual", name: $("manualReason").value.trim() || "Ajuste", delta: sign * amount },
+      "📶 Acerca la tarjeta para guardar el ajuste…");
+  };
+  $("manualAddBtn").addEventListener("click", manual(1));
+  $("manualSubBtn").addEventListener("click", manual(-1));
+
+  $("createForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!requireUnlocked() || busy) return;
+    const name = $("newChildName").value.trim();
+    if (!name) return;
+    const state = newCardState(name, $("newChildAvatar").value);
+    busy = true;
+    renderActions();
+    toast(NFC_SUPPORTED ? "📶 Acerca la tarjeta en blanco para escribirla…" : "🧪 Creando tarjeta demo…");
+    try {
+      await writeCard(state);
+      currentCard = state;
+      $("newChildName").value = "";
+      renderCard();
+      renderActions();
+      toast("✨ Tarjeta creada para " + name + ".");
+      celebrate();
+    } catch (err) {
+      toast("❌ No se ha podido escribir la tarjeta: " + err.message, true);
+    } finally {
+      busy = false;
+      renderActions();
+    }
+  });
+
+  $("pinForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!requireUnlocked()) return;
+    const pin = $("newPinInput").value;
+    if (pin.length < 4) { toast("El PIN debe tener al menos 4 dígitos.", true); return; }
+    settings.pinHash = hashPin(pin);
+    saveSettings();
+    $("newPinInput").value = "";
+    toast("🔐 PIN actualizado en este móvil.");
+  });
+
+  $("addTaskBtn").addEventListener("click", () =>
+    $("taskEditor").appendChild(editorRow({ icon: "⭐", name: "", points: 10 })));
+  $("addRewardBtn").addEventListener("click", () =>
+    $("rewardEditor").appendChild(editorRow({ icon: "🎁", name: "", points: 100 })));
+
+  $("saveSettingsBtn").addEventListener("click", () => {
+    if (!requireUnlocked()) return;
+    const tasks = collectEditor($("taskEditor"));
+    const rewards = collectEditor($("rewardEditor"));
+    if (!tasks.length || !rewards.length) { toast("Deja al menos una tarea y un premio.", true); return; }
+    settings.tasks = tasks;
+    settings.rewards = rewards;
+    saveSettings();
+    renderEditors();
+    renderActions();
+    toast("💾 Ajustes guardados en este móvil. Exporta una copia para llevarlos a otro móvil.");
+  });
+
+  $("resetSettingsBtn").addEventListener("click", () => {
+    if (!requireUnlocked()) return;
+    if (!confirm("¿Restaurar tareas, premios y PIN (1234) por defecto?")) return;
+    settings = clone(DEFAULT_SETTINGS);
+    unlocked = false;
+    saveSettings();
+    $("lockState").innerHTML = 'Bloqueado. PIN inicial: <b>1234</b>';
+    $("unlockBtn").hidden = false;
+    $("lockBtn").hidden = true;
+    $("pinInput").hidden = false;
+    renderEditors();
+    renderActions();
+    toast("↩️ Valores por defecto restaurados.");
+  });
+
+  $("exportBtn").addEventListener("click", () => {
+    const demo = localStorage.getItem(DEMO_CARD_KEY);
+    const data = { app: "tareas-nfc-backup", exportedAt: new Date().toISOString(), settings, demoCard: demo ? JSON.parse(demo) : null };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "tareas-nfc-ajustes.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast("⬇️ Copia exportada. Guárdala donde quieras (USB, email…).");
+  });
+
+  $("importFile").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    try {
+      const data = JSON.parse(await file.text());
+      const incoming = data.settings || data;
+      if (!Array.isArray(incoming.tasks) || !Array.isArray(incoming.rewards)) throw new Error("formato no válido");
+      settings = {
+        pinHash: incoming.pinHash ?? null,
+        tasks: incoming.tasks,
+        rewards: incoming.rewards,
+      };
+      saveSettings();
+      if (data.demoCard) localStorage.setItem(DEMO_CARD_KEY, JSON.stringify(normalizeCard(data.demoCard)));
+      unlocked = false;
+      $("lockState").innerHTML = 'Bloqueado. PIN inicial: <b>1234</b>';
+      $("unlockBtn").hidden = false;
+      $("lockBtn").hidden = true;
+      $("pinInput").hidden = false;
+      renderEditors();
+      renderActions();
+      toast("⬆️ Copia importada en este móvil.");
+    } catch {
+      toast("❌ No he podido importar ese fichero.", true);
+    } finally {
+      e.target.value = "";
+    }
+  });
+}
+
+document.addEventListener("DOMContentLoaded", init);

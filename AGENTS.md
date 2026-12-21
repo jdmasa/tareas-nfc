@@ -1,0 +1,28 @@
+# AGENTS.md
+
+## Qué es esto
+
+- Web estática sin build ni dependencias: `index.html` (estructura), `app.js` (toda la lógica), `styles.css`, `manifest.webmanifest`. Publicar = subir estos archivos a la raíz de un repo de GitHub Pages. No añadir frameworks, bundlers ni backend sin pedirlo antes: el requisito explícito del usuario es "lo más básico, sin nube".
+- La UI está en español; mantener el español en textos nuevos.
+
+## Ejecución y verificación (no hay lint/test/build)
+
+- Servir en local (desde esta carpeta): `python -m http.server 8765` y abrir `http://localhost:8765/`.
+- Verificar: `curl.exe -s -o NUL -w "%{http_code}" http://localhost:8765/app.js` debe dar `200`, y cargar la página en Chrome headless y comprobar que se renderizan tareas/premios, p. ej.:
+  `& 'C:\Program Files\Google\Chrome\Application\chrome.exe' --headless=new --disable-gpu --no-sandbox --virtual-time-budget=3000 --dump-dom http://localhost:8765/`
+- En esta máquina `node` no está en el PATH (sí están `python` 3.13 y Chrome); no des por hecho `node --check`.
+- Artefacto conocido: las capturas headless con `--window-size` < 500 se recortan por la derecha aunque la página esté bien; verificar layout con `--window-size=800,...`.
+
+## Restricciones clave (no “arreglar” sin entenderlas)
+
+- **Web NFC solo funciona en Chrome en Android con contexto seguro** (HTTPS de GitHub Pages, o `localhost`). En cualquier otro entorno `NFC_SUPPORTED` es falso y la app entra sola en **modo demo**: la tarjeta es un JSON en `localStorage` (`tareas-nfc.demo-card.v1`). El modo demo es intencional: permite probar todo el flujo en escritorio. No lo elimines al tocar NFC.
+- **La fuente de verdad es la tarjeta, no el navegador.** El estado del niño es un JSON (`app:"tareas-nfc"`, `v`, `name`, `avatar`, `points`, `total`, `tasks`, `rewards`, `seq`, `history` máx. 5) validado por `normalizeCard()` en `app.js`. Si cambias el esquema: sube `v`, normaliza con compatibilidad hacia atrás y vigila el tamaño (objetivo NTAG215, ~504 bytes; `writeCard` rechaza >640).
+- **Doble toque obligatorio:** leer (`readCard`) y luego escribir (`writeCard`) son operaciones NFC separadas; `performAction()` calcula el nuevo estado con `applyAction()` (clonado, sin mutar el actual) y solo actualiza `currentCard` tras escribir con éxito. Si la escritura falla, la UI no debe cambiar. Respetar el flag `busy` para evitar reentradas.
+- `localStorage` (`tareas-nfc.settings.v1`) guarda solo ajustes del dispositivo: tareas, premios y hash del PIN. Los valores por defecto viven en `DEFAULT_SETTINGS`. Exportar/importar JSON es el mecanismo de copia entre móviles; sin nube, perder el móvil solo pierde ajustes no exportados, nunca los puntos (están en la tarjeta).
+- PIN inicial `1234` cuando `pinHash` es `null`. El hash es un djb2 local trivial: es un bloqueo de cortesía, no seguridad real (el repo de GitHub Pages es público; no metas secretos en el código).
+- **Deshacer** (`undo`) saca la última entrada de `history` y revierte contadores según su tipo (`task`/`reward`/`manual`). Si cambias el formato de `history` o añades tipos, actualiza `applyAction` en los tres casos.
+- Logros **individuales** por niño usando sus propios contadores (`ACHIEVEMENTS`): decisión explícita del usuario de no fomentar competición entre hermanos. No añadir rankings ni comparativas.
+
+## Estado pendiente
+
+- La lectura/escritura NFC real solo está verificada en modo demo en escritorio; falta la prueba en Android + tarjeta NTAG215 real (fase 0 del plan). Si falla el formato NDEF en un modelo concreto de tarjeta, el ajuste va en `readCard`/`writeCard`, no en el resto de la app.

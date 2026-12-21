@@ -396,13 +396,14 @@ function init() {
   renderActions();
   renderCard();
 
-  // Apertura desde el registro URI de una tarjeta: destacar el botón de leer
-  // (Chrome exige el gesto del usuario y un segundo toque físico para leer).
-  if (new URLSearchParams(window.location.search).get("origen") === "tarjeta") {
+  // Apertura desde el registro URI de una tarjeta: se intenta leer sin tocar
+  // nada (autoescaneo al final de init). Si Chrome lo rechaza por falta de
+  // gesto del usuario, se vuelve al botón «Leer tarjeta» destacado.
+  const fromCard = new URLSearchParams(window.location.search).get("origen") === "tarjeta";
+  if (fromCard) {
     $("readBtn").classList.add("pulse-attention");
     const emptyText = document.querySelector("#cardEmpty p");
-    if (emptyText) emptyText.textContent = "Has llegado desde la tarjeta 👋 Toca «Leer tarjeta» y acércala otra vez.";
-    setTimeout(() => toast("💳 Tarjeta detectada: toca «Leer tarjeta» y acércala otra vez."), 400);
+    if (emptyText) emptyText.textContent = "Has llegado desde la tarjeta 👋 Acércala otra vez para leer tus puntos.";
   }
 
   $("unlockForm").addEventListener("submit", (e) => {
@@ -427,9 +428,10 @@ function init() {
     toast("🔒 Bloqueado.");
   });
 
-  $("readBtn").addEventListener("click", async () => {
+  async function startRead(auto = false) {
     if (busy) return;
     busy = true;
+    $("readBtn").classList.remove("pulse-attention");
     renderActions();
     toast(NFC_SUPPORTED ? "📶 Acerca la tarjeta al móvil…" : "🧪 Leyendo la tarjeta demo…");
     try {
@@ -438,12 +440,20 @@ function init() {
       renderActions();
       toast("💳 Tarjeta de " + currentCard.name + ": " + currentCard.points + " ⭐");
     } catch (e) {
-      toast("❌ " + e.message, true);
+      if (auto) {
+        // Chrome puede exigir un gesto para escanear: respaldo con el botón.
+        $("readBtn").classList.add("pulse-attention");
+        toast("💳 Toca «Leer tarjeta» y acércala otra vez.");
+      } else {
+        toast("❌ " + e.message, true);
+      }
     } finally {
       busy = false;
       renderActions();
     }
-  });
+  }
+
+  $("readBtn").addEventListener("click", () => startRead(false));
 
   // Reescribe la tarjeta actual con el mismo estado pero en formato nuevo
   // (URI de la app + JSON), para que Android la abra al pasarla. Sin tocar puntos.
@@ -589,6 +599,10 @@ function init() {
       e.target.value = "";
     }
   });
+
+  // Si la app se abrió desde el registro URI de una tarjeta, intentar leer
+  // directamente (el permiso NFC ya suele estar concedido de usos anteriores).
+  if (fromCard) setTimeout(() => startRead(true), 600);
 }
 
 document.addEventListener("DOMContentLoaded", init);

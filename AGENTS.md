@@ -2,7 +2,7 @@
 
 ## Qué es esto
 
-- Web estática sin build ni dependencias: `index.html` (estructura), `app.js` (toda la lógica), `styles.css`, `manifest.webmanifest`. Publicar = subir estos archivos a la raíz de un repo de GitHub Pages. No añadir frameworks, bundlers ni backend sin pedirlo antes: el requisito explícito del usuario es "lo más básico, sin nube".
+- Web estática sin build ni dependencias: `index.html` (estructura), `app.js` (toda la lógica), `styles.css`, PWA con `manifest.json` + `sw.js` (service worker que cachea el app shell; súbele la versión `CACHE` al cambiar assets) e iconos `icon-192.png`/`icon-512.png`/`icon-maskable-512.png`. Publicar = subir estos archivos a la raíz de un repo de GitHub Pages. No añadir frameworks, bundlers ni backend sin pedirlo antes: el requisito explícito del usuario es "lo más básico, sin nube".
 - La UI está en español; mantener el español en textos nuevos.
 
 ## Ejecución y verificación (no hay lint/test/build)

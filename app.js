@@ -50,6 +50,10 @@ const HAD_SAVED_SETTINGS = (() => {
 // tareas.json en el servidor, ese pasa a ser la base (ver loadExternalCatalog).
 let catalogDefaults = { tasks: clone(DEFAULT_SETTINGS.tasks), rewards: clone(DEFAULT_SETTINGS.rewards) };
 let currentCard = null;
+let cardSignature = null; // firma (base64url) del token leído de la tarjeta actual
+let cardSigningInput = null; // "v1.cabecera.payload" sobre el que se calculó la firma
+let cardVerifiedStatus = null; // valid | invalid | unverified | legacy
+let signingKey = null; // CryptoKey HMAC derivada del PIN al desbloquear (solo en memoria)
 let unlocked = false;
 let busy = false;
 let toastTimer = null;
@@ -181,8 +185,85 @@ function appCardUrl() {
 }
 
 function cardDataBytes(state) {
-  // Aproximación conservadora: JSON + URL sin comprimir + cabeceras NDEF.
-  return payloadBytes(state) + appCardUrl().length + 16;
+  // Aproximación: token firmado (payload en base64url ≈ +33 % + firma/cabecera)
+  // + URL sin comprimir + cabeceras NDEF.
+  return Math.ceil(payloadBytes(state) * 4 / 3) + 90 + appCardUrl().length + 16;
+}
+
+// ---------- Token firmado de la tarjeta (formato tipo JWT) ----------
+// v1.<cabecera>.<payload>.<firma> — HMAC-SHA256 con clave derivada del PIN
+// (PBKDF2). El payload sigue siendo el JSON del estado: esto da integridad
+// frente a ediciones casuales con otra app NFC, no confidencialidad. Con un
+// PIN corto un atacante paciente podría fuerza-brutarlo: compromiso aceptado.
+
+function b64urlEncode(bytes) {
+  let bin = "";
+  bytes.forEach((b) => { bin += String.fromCharCode(b); });
+  return btoa(bin).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
+
+function b64urlDecode(str) {
+  const b64 = str.replaceAll("-", "+").replaceAll("_", "/");
+  const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+  const bin = atob(padded);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}
+
+async function deriveSigningKey(pin) {
+  if (!crypto?.subtle) return null;
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt: enc.encode("tareas-nfc:puntos:v1"), iterations: 100000, hash: "SHA-256" },
+    base, { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+
+async function signCardState(state) {
+  const enc = new TextEncoder();
+  const header = b64urlEncode(enc.encode(JSON.stringify({ alg: "HS256", typ: "TC1" })));
+  const payload = b64urlEncode(enc.encode(JSON.stringify(state)));
+  const signingInput = "v1." + header + "." + payload;
+  const sig = await crypto.subtle.sign("HMAC", signingKey, enc.encode(signingInput));
+  return { token: signingInput + "." + b64urlEncode(new Uint8Array(sig)), signature: b64urlEncode(new Uint8Array(sig)), signingInput };
+}
+
+function parseCardText(text) {
+  const t = String(text).trim();
+  if (t.startsWith("v1.")) {
+    const parts = t.split(".");
+    if (parts.length !== 4) throw new Error("Token de tarjeta no válido.");
+    const state = normalizeCard(JSON.parse(new TextDecoder().decode(b64urlDecode(parts[2]))));
+    return { state, signature: parts[3], signingInput: parts.slice(0, 3).join(".") };
+  }
+  const start = t.indexOf("{");
+  if (start < 0) throw new Error("No he encontrado los datos de Tareas NFC en esta tarjeta.");
+  return { state: normalizeCard(JSON.parse(t.slice(start))), signature: null, signingInput: null };
+}
+
+async function verifyCurrentCard() {
+  if (!currentCard) { cardVerifiedStatus = null; return; }
+  if (!cardSignature) { cardVerifiedStatus = "legacy"; renderCard(); return; }
+  if (!signingKey) { cardVerifiedStatus = "unverified"; renderCard(); return; }
+  try {
+    const valid = await crypto.subtle.verify(
+      "HMAC", signingKey, b64urlDecode(cardSignature), new TextEncoder().encode(cardSigningInput));
+    cardVerifiedStatus = valid ? "valid" : "invalid";
+  } catch {
+    cardVerifiedStatus = "invalid";
+  }
+  renderCard();
+}
+
+function setCardSignature(signed) {
+  if (signed) {
+    cardSignature = signed.signature;
+    cardSigningInput = signed.signingInput;
+    cardVerifiedStatus = "valid";
+  } else {
+    cardSignature = null;
+    cardSigningInput = null;
+    cardVerifiedStatus = "legacy";
+  }
 }
 
 // ---------- Lectura / escritura NFC (con modo demo si no hay Web NFC) ----------
@@ -192,8 +273,7 @@ function parseCardFromEvent(event) {
   for (const record of records) {
     try {
       const text = new TextDecoder().decode(record.data);
-      const start = text.indexOf("{");
-      if (start >= 0) return normalizeCard(JSON.parse(text.slice(start)));
+      if (text.includes("v1.") || text.includes("{")) return parseCardText(text);
     } catch {
       /* probar el siguiente registro */
     }
@@ -205,7 +285,7 @@ async function readCard() {
   if (!NFC_SUPPORTED) {
     const raw = localStorage.getItem(DEMO_CARD_KEY);
     if (!raw) throw new Error("Modo demo: primero crea una tarjeta demo abajo.");
-    return normalizeCard(JSON.parse(raw));
+    return parseCardText(raw);
   }
   const ndef = new NDEFReader();
   const controller = new AbortController();
@@ -228,13 +308,15 @@ async function readCard() {
 }
 
 async function writeCard(state) {
-  const json = JSON.stringify(state);
   const bytes = cardDataBytes(state);
   if (bytes > 640) throw new Error("Los datos ocupan " + bytes + " bytes: demasiados para la tarjeta. Reduce el historial.");
   if (!NFC_SUPPORTED) {
-    localStorage.setItem(DEMO_CARD_KEY, json);
-    return;
+    // Modo demo (sin NFC): se guarda el JSON tal cual en el navegador.
+    localStorage.setItem(DEMO_CARD_KEY, JSON.stringify(state));
+    return null;
   }
+  if (!signingKey) throw new Error("Desbloquea el control parental para firmar la tarjeta.");
+  const signed = await signCardState(state);
   const ndef = new NDEFReader();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 60000);
@@ -242,9 +324,10 @@ async function writeCard(state) {
     await ndef.write({
       records: [
         { recordType: "url", data: appCardUrl() },
-        { recordType: "text", data: json },
+        { recordType: "text", data: signed.token },
       ],
     }, { signal: controller.signal });
+    return signed;
   } catch (e) {
     if (e.name === "AbortError") throw new Error("Tiempo agotado esperando la tarjeta. No se ha guardado nada.");
     throw e;
@@ -292,6 +375,10 @@ function applyAction(state, action) {
 async function performAction(action, prompt) {
   if (!currentCard) { toast("📶 Primero lee una tarjeta.", true); return; }
   if (!requireUnlocked()) return;
+  if (cardVerifiedStatus === "invalid") {
+    toast("🚨 La firma de esta tarjeta no coincide: parece manipulada. No sigo escribiendo en ella.", true);
+    return;
+  }
   if (busy) return;
   let next;
   try {
@@ -304,9 +391,10 @@ async function performAction(action, prompt) {
   renderActions();
   toast(prompt || "📶 Acerca la tarjeta otra vez para guardar…");
   try {
-    await writeCard(next);
+    const signed = await writeCard(next);
     const gained = next.points > currentCard.points;
     currentCard = next;
+    setCardSignature(signed);
     renderCard();
     toast("✅ Guardado en la tarjeta: " + next.points + " puntos.");
     if (gained) celebrate();
@@ -343,6 +431,21 @@ function renderCard() {
   $("nextGoal").textContent = nextGoal
     ? "🎯 Siguiente logro: " + nextGoal.icon + " " + nextGoal.label
     : "🏆 ¡Todos los logros conseguidos!";
+
+  const sigEl = $("signatureStatus");
+  const sigInfo = {
+    valid: ["🛡️ Tarjeta verificada", "ok"],
+    invalid: ["🚨 Firma no válida — tarjeta no fiable", "bad"],
+    unverified: ["🔐 Tarjeta firmada sin verificar", "warn"],
+    legacy: ["Tarjeta antigua sin firma", "warn"],
+  }[cardVerifiedStatus];
+  if (sigInfo) {
+    sigEl.textContent = sigInfo[0];
+    sigEl.className = "signature-status " + sigInfo[1];
+    sigEl.hidden = false;
+  } else {
+    sigEl.hidden = true;
+  }
 
   const list = $("historyList");
   if (!currentCard.history.length) {
@@ -470,10 +573,11 @@ async function init() {
     if (emptyText) emptyText.textContent = "Has llegado desde la tarjeta 👋 Acércala otra vez para leer tus puntos.";
   }
 
-  $("unlockForm").addEventListener("submit", (e) => {
+  $("unlockForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const pin = $("pinInput").value;
     if (!pinIsCorrect(pin)) { toast("❌ PIN incorrecto.", true); return; }
+    signingKey = await deriveSigningKey(pin);
     unlocked = true;
     $("pinInput").value = "";
     $("lockState").innerHTML = "<b>Desbloqueado</b> en este dispositivo.";
@@ -481,10 +585,14 @@ async function init() {
     $("lockBtn").hidden = false;
     $("pinInput").hidden = true;
     toast("🔓 Control parental desbloqueado.");
+    await verifyCurrentCard();
   });
 
   $("lockBtn").addEventListener("click", () => {
     unlocked = false;
+    signingKey = null;
+    if (currentCard) cardVerifiedStatus = cardSignature ? "unverified" : "legacy";
+    renderCard();
     $("lockState").innerHTML = 'Bloqueado. PIN inicial: <b>1234</b>';
     $("unlockBtn").hidden = false;
     $("lockBtn").hidden = true;
@@ -499,7 +607,12 @@ async function init() {
     renderActions();
     toast(NFC_SUPPORTED ? "📶 Acerca la tarjeta al móvil…" : "🧪 Leyendo la tarjeta demo…");
     try {
-      currentCard = await readCard();
+      const parsed = await readCard();
+      currentCard = parsed.state;
+      cardSignature = parsed.signature;
+      cardSigningInput = parsed.signingInput;
+      cardVerifiedStatus = cardSignature ? "unverified" : "legacy";
+      await verifyCurrentCard();
       renderCard();
       renderActions();
       toast("💳 Tarjeta de " + currentCard.name + ": " + currentCard.points + " ⭐");
@@ -523,6 +636,9 @@ async function init() {
   // (no borra nada de la tarjeta física, solo descarga la vista).
   $("closeCardBtn").addEventListener("click", () => {
     currentCard = null;
+    cardSignature = null;
+    cardSigningInput = null;
+    cardVerifiedStatus = null;
     renderCard();
     renderActions();
   });
@@ -532,12 +648,19 @@ async function init() {
   $("rewriteBtn").addEventListener("click", async () => {
     if (!currentCard) { toast("📶 Primero lee una tarjeta.", true); return; }
     if (!requireUnlocked() || busy) return;
+    // Única vía para rescatar una tarjeta con firma no válida (p. ej. tras
+    // cambiar el PIN): el padre/madre confirma asumir los datos leídos.
+    if (cardVerifiedStatus === "invalid" &&
+        !confirm("La firma de esta tarjeta no coincide (¿manipulada o PIN cambiado?). Si aceptas los datos leídos (" +
+          currentCard.points + " puntos), la tarjeta se reescribirá firmada con el PIN actual. ¿Continuar?")) return;
     busy = true;
     renderActions();
     renderCard();
     toast(NFC_SUPPORTED ? "📶 Acerca la misma tarjeta para actualizarla…" : "🧪 Actualizando la tarjeta demo…");
     try {
-      await writeCard(clone(currentCard));
+      const signed = await writeCard(clone(currentCard));
+      setCardSignature(signed);
+      renderCard();
       toast("🔄 Tarjeta actualizada: al pasarla se abrirá la app. Puntos intactos: " + currentCard.points + " ⭐");
     } catch (e) {
       toast("❌ No se ha actualizado la tarjeta: " + e.message, true);
@@ -572,8 +695,9 @@ async function init() {
     renderActions();
     toast(NFC_SUPPORTED ? "📶 Acerca la tarjeta en blanco para escribirla…" : "🧪 Creando tarjeta demo…");
     try {
-      await writeCard(state);
+      const signed = await writeCard(state);
       currentCard = state;
+      setCardSignature(signed);
       $("newChildName").value = "";
       renderCard();
       renderActions();
@@ -610,15 +734,17 @@ async function init() {
     window.location.replace(url.href);
   });
 
-  $("pinForm").addEventListener("submit", (e) => {
+  $("pinForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!requireUnlocked()) return;
     const pin = $("newPinInput").value;
     if (pin.length < 4) { toast("El PIN debe tener al menos 4 dígitos.", true); return; }
     settings.pinHash = hashPin(pin);
     saveSettings();
+    signingKey = await deriveSigningKey(pin);
     $("newPinInput").value = "";
-    toast("🔐 PIN actualizado en este móvil.");
+    await verifyCurrentCard();
+    toast("🔐 PIN actualizado. Las tarjetas firmadas con el PIN anterior se re-firmarán al reescribirlas.");
   });
 
   $("addTaskBtn").addEventListener("click", () =>

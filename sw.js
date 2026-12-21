@@ -2,7 +2,7 @@
 
 // Service worker de Tareas NFC: cachea el app shell para que la PWA instalada
 // funcione sin conexión. Al cambiar assets, subir el número de versión.
-const CACHE = "tareas-nfc-v9";
+const CACHE = "tareas-nfc-v10";
 const ASSETS = [
   "./",
   "./index.html",

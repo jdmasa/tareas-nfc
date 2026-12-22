@@ -49,15 +49,10 @@
     .avatar-bg { position: absolute; inset: 0; display: grid; place-items: center; z-index: 0; }
     .avatar-bg svg { width: 100%; height: 100%; }
     .who {
-      position: absolute; left: 5mm; bottom: 4mm; z-index: 1;
-      max-width: 72%; background: #fff; padding: 2mm 3mm; border-radius: 2mm;
+      position: absolute; left: 4mm; bottom: 3mm; z-index: 1;
+      max-width: 88%; background: #fff; padding: 1mm 2.2mm; border-radius: 1.5mm;
     }
     .name { font-size: 6.2mm; font-weight: 900; letter-spacing: .05em; text-transform: uppercase; line-height: 1.1; overflow-wrap: anywhere; }
-    .chip {
-      margin-top: 1.6mm; width: 11mm; height: 7.5mm;
-      border: 0.45mm solid #000; border-radius: 1.6mm;
-      display: grid; place-items: center; font-size: 2.4mm; font-weight: 800; letter-spacing: .18em;
-    }
     /* Reverso: banda magnética y zona de firma, sin texto */
     .card.back { padding: 0; justify-content: flex-start; }
     .magstripe { height: 11mm; background: #000; margin-top: 5mm; }
@@ -125,7 +120,6 @@
             <div class="avatar-bg" id="cardAvatar1"></div>
             <div class="who">
               <div class="name" id="cardName1">Nombre 1</div>
-              <div class="chip">NFC</div>
             </div>
           </div>
         </div>
@@ -153,7 +147,6 @@
             <div class="avatar-bg" id="cardAvatar2"></div>
             <div class="who">
               <div class="name" id="cardName2">Nombre 2</div>
-              <div class="chip">NFC</div>
             </div>
           </div>
         </div>

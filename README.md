@@ -34,6 +34,7 @@
 - **Catálogo editable** en [`tareas.json`](tareas.json) (tareas y premios, con icono, nombre y puntos). Edítalo directamente en GitHub. Los ajustes guardados a mano en la app tienen precedencia sobre el archivo en ese dispositivo.
 - **PWA instalable** en Android (icono en el inicio, pantalla completa y funcionamiento sin conexión gracias al service worker). Incluye botón «Forzar actualización» por si una novedad tarda en cargar.
 - **Modo demo** automático donde no hay Web NFC (escritorio, iPhone): la tarjeta simulada vive en el navegador, ideal para probar el flujo.
+- **Adhesivos imprimibles:** [`imprimir-tarjetas.html`](imprimir-tarjetas.html) genera dos adhesivos a tamaño real (85,6 × 53,98 mm) en blanco y negro para imprimir en A4 y recortar, con el nombre y el avatar de cada niño.
 
 ### Requisitos
 
@@ -84,6 +85,7 @@ Para publicar basta subir los archivos de la raíz a un repo de GitHub y activar
 - **Editable catalogue** in [`tareas.json`](tareas.json) (chores and rewards with icon, name and points). Edit it right on GitHub. In-app saved settings take precedence over the file on that device.
 - **Installable PWA** on Android (home-screen icon, full screen, offline support via service worker), including a "Force update" button if a change is slow to appear.
 - **Automatic demo mode** where Web NFC is unavailable (desktop, iPhone): a simulated card lives in the browser, handy for trying the flow.
+- **Printable stickers:** [`imprimir-tarjetas.html`](imprimir-tarjetas.html) makes two true-size stickers (85.6 × 53.98 mm) in black & white to print on A4 and cut out, with each child's name and avatar.
 
 ### Requirements
 

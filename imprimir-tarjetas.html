@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Imprimir tarjetas — Tareas NFC</title>
+  <style>
+    /* Plantilla de impresión independiente de la app (no forma parte de la PWA).
+       Cada tarjeta mide 85,6 x 53,98 mm (tamaño tarjeta de crédito). */
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #e9e6f5; color: #16121f; }
+    .controls { max-width: 760px; margin: 24px auto; background: #fff; border-radius: 16px; padding: 20px 22px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
+    .controls h1 { margin: 0 0 6px; font-size: 1.4rem; }
+    .controls p { color: #55505f; margin: 4px 0 14px; }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin: 10px 0; }
+    .field { display: flex; flex-direction: column; gap: 4px; font-weight: 700; font-size: .9rem; }
+    .field input { font: inherit; padding: 10px 12px; border: 1.5px solid #cfc8e8; border-radius: 10px; min-width: 0; }
+    .field .nombre-input { width: 220px; }
+    .field .avatar-input { width: 90px; text-align: center; font-size: 1.3rem; }
+    button.print { font: inherit; font-weight: 800; background: #16121f; color: #fff; border: 0; border-radius: 12px; padding: 12px 20px; cursor: pointer; }
+    .hint { font-size: .85rem; }
+
+    .sheet { padding: 24px 0 40px; display: flex; flex-direction: column; align-items: center; gap: 34px; }
+    .cut { position: relative; }
+    /* Marcas de corte en las esquinas */
+    .cut::before, .cut::after,
+    .cut .cm::before, .cut .cm::after {
+      content: ""; position: absolute; width: 14px; height: 14px; border-color: #000; border-style: solid;
+    }
+    .cut::before { top: -8px; left: -8px; border-width: 1.5px 0 0 1.5px; }
+    .cut::after { top: -8px; right: -8px; border-width: 1.5px 1.5px 0 0; }
+    .cut .cm::before { bottom: -8px; left: -8px; border-width: 0 0 1.5px 1.5px; }
+    .cut .cm::after { bottom: -8px; right: -8px; border-width: 0 1.5px 1.5px 0; }
+
+    .card {
+      width: 85.6mm; height: 53.98mm;
+      background: #fff; color: #000;
+      border: 0.6mm solid #000; border-radius: 4mm;
+      padding: 4.5mm 5mm;
+      display: flex; flex-direction: column; justify-content: space-between;
+      overflow: hidden;
+    }
+    .card-top { display: flex; justify-content: space-between; align-items: flex-start; }
+    .brand { font-size: 2.6mm; font-weight: 800; letter-spacing: .22em; }
+    .waves { width: 9mm; height: auto; }
+    .card-bottom { display: flex; align-items: center; gap: 4mm; }
+    .avatar {
+      width: 15mm; height: 15mm; flex: none;
+      border: 0.5mm solid #000; border-radius: 50%;
+      display: grid; place-items: center; font-size: 8.5mm; line-height: 1;
+      background: #fff;
+    }
+    .who { min-width: 0; }
+    .name { font-size: 7.2mm; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; line-height: 1.05; white-space: nowrap; }
+    .chip {
+      margin-top: 1.6mm; width: 11mm; height: 7.5mm;
+      border: 0.45mm solid #000; border-radius: 1.6mm;
+      display: grid; place-items: center; font-size: 2.4mm; font-weight: 800; letter-spacing: .18em;
+    }
+
+    @page { size: A4 portrait; margin: 12mm; }
+    @media print {
+      body { background: #fff; }
+      .no-print { display: none !important; }
+      .sheet { padding: 0; gap: 30mm; }
+      .card { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <section class="controls no-print">
+    <h1>🖨️ Imprimir adhesivos para las tarjetas</h1>
+    <p>Escribe el nombre y el avatar (emoji o inicial) de cada niño. Las tarjetas miden <strong>85,6 × 53,98 mm</strong> (tamaño tarjeta de crédito), pensadas para imprimir en blanco y negro sobre una hoja A4 —mejor adhesiva— y recortar por las marcas de corte.</p>
+    <div class="row">
+      <label class="field">Tarjeta 1 · Nombre
+        <input class="nombre-input" id="name1" type="text" value="Nombre 1" maxlength="14">
+      </label>
+      <label class="field">Avatar
+        <input class="avatar-input" id="avatar1" type="text" value="🦁" maxlength="4">
+      </label>
+    </div>
+    <div class="row">
+      <label class="field">Tarjeta 2 · Nombre
+        <input class="nombre-input" id="name2" type="text" value="Nombre 2" maxlength="14">
+      </label>
+      <label class="field">Avatar
+        <input class="avatar-input" id="avatar2" type="text" value="🚀" maxlength="4">
+      </label>
+    </div>
+    <div class="row">
+      <button class="print" type="button" onclick="window.print()">🖨️ Imprimir</button>
+    </div>
+    <p class="hint">En el diálogo de impresión elige <strong>tamaño real / 100 %</strong> (no «Ajustar a la página») y deja los márgenes predeterminados. Después recorta siguiendo las marcas de corte y pega el adhesivo sobre la tarjeta NFC.</p>
+  </section>
+
+  <main class="sheet">
+    <div class="cut"><span class="cm"></span>
+      <div class="card">
+        <div class="card-top">
+          <span class="brand">TARJETAS&nbsp;NFC</span>
+          <svg class="waves" viewBox="0 0 32 24" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 12a8 8 0 0 1 6-7"></path><path d="M8 12a4.5 4.5 0 0 1 3.5-4"></path><path d="M28 12a8 8 0 0 0-6-7"></path><path d="M24 12a4.5 4.5 0 0 0-3.5-4"></path><circle cx="16" cy="12" r="2.4" fill="#000" stroke="none"></circle>
+          </svg>
+        </div>
+        <div class="card-bottom">
+          <div class="avatar" id="cardAvatar1">🦁</div>
+          <div class="who">
+            <div class="name" id="cardName1">Nombre 1</div>
+            <div class="chip">NFC</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cut"><span class="cm"></span>
+      <div class="card">
+        <div class="card-top">
+          <span class="brand">TARJETAS&nbsp;NFC</span>
+          <svg class="waves" viewBox="0 0 32 24" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 12a8 8 0 0 1 6-7"></path><path d="M8 12a4.5 4.5 0 0 1 3.5-4"></path><path d="M28 12a8 8 0 0 0-6-7"></path><path d="M24 12a4.5 4.5 0 0 0-3.5-4"></path><circle cx="16" cy="12" r="2.4" fill="#000" stroke="none"></circle>
+          </svg>
+        </div>
+        <div class="card-bottom">
+          <div class="avatar" id="cardAvatar2">🚀</div>
+          <div class="who">
+            <div class="name" id="cardName2">Nombre 2</div>
+            <div class="chip">NFC</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const bind = (inputId, cardId, fallback) => {
+      const input = document.getElementById(inputId);
+      const card = document.getElementById(cardId);
+      const update = () => { card.textContent = input.value.trim() || fallback; };
+      input.addEventListener("input", update);
+      update();
+    };
+    bind("name1", "cardName1", "Nombre 1");
+    bind("name2", "cardName2", "Nombre 2");
+    bind("avatar1", "cardAvatar1", "⭐");
+    bind("avatar2", "cardAvatar2", "⭐");
+  </script>
+</body>
+</html>

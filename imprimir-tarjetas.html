@@ -8,7 +8,7 @@
     /* Plantilla de impresión independiente de la app (no forma parte de la PWA).
        Cada tarjeta mide 85,6 x 53,98 mm (tamaño tarjeta de crédito).
        Anverso y reverso van uno junto al otro en la misma hoja A4. */
-    * { box-sizing: border-box; }
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #e9e6f5; color: #16121f; }
     .controls { max-width: 760px; margin: 24px auto; background: #fff; border-radius: 16px; padding: 20px 22px; box-shadow: 0 8px 24px rgba(0,0,0,.12); }
     .controls h1 { margin: 0 0 6px; font-size: 1.4rem; }
@@ -56,10 +56,12 @@
     .name { font-size: 6.2mm; font-weight: 900; letter-spacing: .05em; text-transform: uppercase; line-height: 1.1; overflow-wrap: anywhere; text-wrap: balance; }
     /* Reverso: banda magnética y zona de firma, sin texto */
     .card.back { padding: 0; justify-content: flex-start; }
-    .magstripe { height: 11mm; background: #000; margin-top: 5mm; }
+    /* La banda se dibuja con un borde (no con background) para que se imprima
+       aunque el navegador no imprima los gráficos/fondos de fondo */
+    .magstripe { height: 0; border-top: 11mm solid #000; margin-top: 5mm; background: #000; }
     .back-body { padding: 5mm 5mm 0; }
     .sig-strip { height: 7mm; border: 0.4mm solid #000; margin-bottom: 4mm; }
-    .back-line { height: 1mm; background: #888; margin: 2.4mm 0; }
+    .back-line { height: 0; border-top: 1mm solid #888; margin: 2.4mm 0; background: #888; }
 
     @page { size: A4 portrait; margin: 10mm; }
     @media print {

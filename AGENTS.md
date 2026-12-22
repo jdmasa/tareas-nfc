@@ -24,6 +24,10 @@
 - **Deshacer** (`undo`) saca la última entrada de `history` y revierte contadores según su tipo (`task`/`reward`/`manual`). Si cambias el formato de `history` o añades tipos, actualiza `applyAction` en los tres casos.
 - Logros **individuales** por niño usando sus propios contadores (`ACHIEVEMENTS`): decisión explícita del usuario de no fomentar competición entre hermanos. No añadir rankings ni comparativas.
 
+## Commits
+
+- Termina todo mensaje de commit con el pie `Co-Authored with AI (<nombre y versión del modelo>)`, usando el nombre/versión del modelo de la sesión que escribe el código (en esta sesión: Muse Ember 1.1 Free). Inclúyelo también cuando el commit lo haga un subagente o una herramienta.
+
 ## Estado pendiente
 
 - Confirmado por el usuario: Chrome en Android funciona con tarjetas NXP MIFARE Classic 1K formateadas como NDEF (además del modo demo en escritorio). Las NTAG215 (Type 2) siguen siendo la opción estándar sin formatear. Si una tarjeta concreta falla, el ajuste va en `readCard`/`writeCard`, no en el resto de la app.

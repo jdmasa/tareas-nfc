@@ -38,22 +38,21 @@
       width: 85.6mm; height: 53.98mm;
       background: #fff; color: #000;
       border: 0.6mm solid #000; border-radius: 4mm;
-      padding: 4.5mm 5mm;
+      padding: 4mm 5mm;
       display: flex; flex-direction: column; justify-content: space-between;
       overflow: hidden;
+      position: relative;
     }
-    .card-top { display: flex; justify-content: flex-end; align-items: flex-start; }
-    .waves { width: 9mm; height: auto; }
-    .card-bottom { display: flex; align-items: center; gap: 4mm; }
-    .avatar {
-      width: 15mm; height: 15mm; flex: none;
-      border: 0.5mm solid #000; border-radius: 50%;
-      display: grid; place-items: center;
-      background: #fff;
+    .waves { position: absolute; top: 3mm; right: 4mm; width: 8mm; height: auto; z-index: 2; }
+    .card-main { display: contents; }
+    /* El avatar es el fondo: ocupa todo el alto de la tarjeta */
+    .avatar-bg { position: absolute; inset: 0; display: grid; place-items: center; z-index: 0; }
+    .avatar-bg svg { width: 100%; height: 100%; }
+    .who {
+      position: absolute; left: 5mm; bottom: 4mm; z-index: 1;
+      max-width: 72%; background: #fff; padding: 2mm 3mm; border-radius: 2mm;
     }
-    .avatar svg { width: 82%; height: 82%; }
-    .who { min-width: 0; }
-    .name { font-size: 7.2mm; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; line-height: 1.05; white-space: nowrap; }
+    .name { font-size: 6.2mm; font-weight: 900; letter-spacing: .05em; text-transform: uppercase; line-height: 1.1; overflow-wrap: anywhere; }
     .chip {
       margin-top: 1.6mm; width: 11mm; height: 7.5mm;
       border: 0.45mm solid #000; border-radius: 1.6mm;
@@ -119,13 +118,11 @@
     <div class="pair">
       <div class="cut"><span class="cm"></span>
         <div class="card">
-          <div class="card-top">
-            <svg class="waves" viewBox="0 0 32 24" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" aria-hidden="true">
-              <path d="M4 12a8 8 0 0 1 6-7"></path><path d="M8 12a4.5 4.5 0 0 1 3.5-4"></path><path d="M28 12a8 8 0 0 0-6-7"></path><path d="M24 12a4.5 4.5 0 0 0-3.5-4"></path><circle cx="16" cy="12" r="2.4" fill="#000" stroke="none"></circle>
-            </svg>
-          </div>
-          <div class="card-bottom">
-            <div class="avatar" id="cardAvatar1"></div>
+          <svg class="waves" viewBox="0 0 32 24" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 12a8 8 0 0 1 6-7"></path><path d="M8 12a4.5 4.5 0 0 1 3.5-4"></path><path d="M28 12a8 8 0 0 0-6-7"></path><path d="M24 12a4.5 4.5 0 0 0-3.5-4"></path><circle cx="16" cy="12" r="2.4" fill="#000" stroke="none"></circle>
+          </svg>
+          <div class="card-main">
+            <div class="avatar-bg" id="cardAvatar1"></div>
             <div class="who">
               <div class="name" id="cardName1">Nombre 1</div>
               <div class="chip">NFC</div>
@@ -149,13 +146,11 @@
     <div class="pair">
       <div class="cut"><span class="cm"></span>
         <div class="card">
-          <div class="card-top">
-            <svg class="waves" viewBox="0 0 32 24" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" aria-hidden="true">
-              <path d="M4 12a8 8 0 0 1 6-7"></path><path d="M8 12a4.5 4.5 0 0 1 3.5-4"></path><path d="M28 12a8 8 0 0 0-6-7"></path><path d="M24 12a4.5 4.5 0 0 0-3.5-4"></path><circle cx="16" cy="12" r="2.4" fill="#000" stroke="none"></circle>
-            </svg>
-          </div>
-          <div class="card-bottom">
-            <div class="avatar" id="cardAvatar2"></div>
+          <svg class="waves" viewBox="0 0 32 24" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 12a8 8 0 0 1 6-7"></path><path d="M8 12a4.5 4.5 0 0 1 3.5-4"></path><path d="M28 12a8 8 0 0 0-6-7"></path><path d="M24 12a4.5 4.5 0 0 0-3.5-4"></path><circle cx="16" cy="12" r="2.4" fill="#000" stroke="none"></circle>
+          </svg>
+          <div class="card-main">
+            <div class="avatar-bg" id="cardAvatar2"></div>
             <div class="who">
               <div class="name" id="cardName2">Nombre 2</div>
               <div class="chip">NFC</div>

@@ -4,6 +4,16 @@
 
 > **En vivo / Live:** https://jdmasa.github.io/tareas-nfc/
 
+## 📱 Capturas / Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="screenshots/01-inicio.png" width="250" alt="Inicio sin tarjeta, botón Leer tarjeta y engranaje de Avanzado / Home screen with no card loaded"><br><sub><b>Inicio / Home</b><br>Sin tarjeta / No card loaded</sub></td>
+    <td align="center"><img src="screenshots/02-tarjeta-leida.png" width="250" alt="Tarjeta de un niño con saldo, siguiente logro, medallas e historial / Child card with balance, next achievement, badges and history"><br><sub><b>Tarjeta leída / Card read</b><br>Saldo, logros e historial / Balance &amp; history</sub></td>
+    <td align="center"><img src="screenshots/03-avanzado.png" width="250" alt="Vista Avanzado con tareas y premios / Advanced view with chores and rewards"><br><sub><b>Avanzado / Advanced</b><br>Tareas y premios / Chores &amp; rewards</sub></td>
+  </tr>
+</table>
+
 ---
 
 ## Español

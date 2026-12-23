@@ -1,20 +1,16 @@
 {
   "tasks": [
-    { "icon": "🛏️", "name": "Tender la cama", "points": 10 },
-    { "icon": "🧸", "name": "Recoger juguetes", "points": 10 },
-    { "icon": "🍽️", "name": "Poner la mesa", "points": 5 },
-    { "icon": "🧼", "name": "Lavar los platos", "points": 15 },
-    { "icon": "🧹", "name": "Barrer el suelo", "points": 15 },
-    { "icon": "👕", "name": "Ropa sucia al cesto", "points": 5 },
-    { "icon": "🗑️", "name": "Sacar la basura", "points": 10 },
-    { "icon": "👩‍🍳", "name": "Ayudar a cocinar", "points": 20 }
+    { "icon": "🗑️", "name": "Tirar la basura", "points": 5 },
+    { "icon": "🧽", "name": "Limpiar el polvo", "points": 5 },
+    { "icon": "🧹", "name": "Barrer", "points": 5 },
+    { "icon": "🏠", "name": "Casa ordenada", "points": 5 },
+    { "icon": "👚", "name": "Ropa doblada", "points": 5 },
+    { "icon": "🛏️", "name": "Hacer la cama", "points": 1 }
+  ],
+  "penalties": [
+    { "icon": "😠", "name": "Mala educación", "points": -1 }
   ],
   "rewards": [
-    { "icon": "🎬", "name": "Elegir la peli", "points": 100 },
-    { "icon": "🌳", "name": "Salida al parque", "points": 120 },
-    { "icon": "📱", "name": "30 min de tablet", "points": 150 },
-    { "icon": "🍕", "name": "Elegir la cena", "points": 180 },
-    { "icon": "🍦", "name": "Helado", "points": 200 },
-    { "icon": "🎁", "name": "Juguete pequeño", "points": 500 }
+    { "icon": "🎁", "name": "Juguete caro", "points": 400 }
   ]
 }

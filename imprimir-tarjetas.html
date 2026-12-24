@@ -7,7 +7,7 @@
   <style>
     /* Plantilla de impresión independiente de la app (no forma parte de la PWA).
        La tarjeta física mide 85,6 x 53,98 mm (tamaño tarjeta de crédito);
-       se imprime 1 mm mayor en ambos ejes (86,6 x 54,98 mm) y el contorno
+       se imprime 1 mm mayor de ancho y 0,5 mm de alto (86,6 x 54,48 mm) y el contorno
        es una línea discontinua fina para recortar por ella.
        Anverso y reverso van uno junto al otro en la misma hoja A4. */
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -37,7 +37,7 @@
     .cut .cm::after { bottom: -8px; right: -8px; border-width: 0 1.5px 1.5px 0; }
 
     .card {
-      width: 86.6mm; height: 54.98mm;
+      width: 86.6mm; height: 54.48mm;
       background: #fff; color: #000;
       border: 0.25mm dashed #888; border-radius: 4mm;
       padding: 4mm 5mm;
@@ -77,7 +77,7 @@
 <body>
   <section class="controls no-print">
     <h1>🖨️ Imprimir adhesivos para las tarjetas</h1>
-    <p>Escribe el nombre y elige el avatar de cada niño. Los avatares son dibujos en contorno (blanco y negro) para que los coloree. Las tarjetas físicas miden <strong>85,6 × 53,98 mm</strong> (tamaño tarjeta de crédito); se imprimen <strong>1 mm mayores en ambos ejes (86,6 × 54,98 mm)</strong>, con el contorno en una línea discontinua fina para recortar por ella. El anverso y el reverso (con banda magnética) se imprimen <strong>uno junto al otro en la misma hoja A4</strong>, para recortar y pegar en una tarjeta adhesiva de una sola cara.</p>
+    <p>Escribe el nombre y elige el avatar de cada niño. Los avatares son dibujos en contorno (blanco y negro) para que los coloree. Las tarjetas físicas miden <strong>85,6 × 53,98 mm</strong> (tamaño tarjeta de crédito); se imprimen <strong>1 mm mayores de ancho y 0,5 mm de alto (86,6 × 54,48 mm)</strong>, con el contorno en una línea discontinua fina para recortar por ella. El anverso y el reverso (con banda magnética) se imprimen <strong>uno junto al otro en la misma hoja A4</strong>, para recortar y pegar en una tarjeta adhesiva de una sola cara.</p>
     <div class="row">
       <label class="field">Tarjeta 1 · Nombre
         <input class="nombre-input" id="name1" type="text" value="Nombre 1" maxlength="14">

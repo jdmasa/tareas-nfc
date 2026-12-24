@@ -2,7 +2,7 @@
 
 // Service worker de Tareas NFC: cachea el app shell para que la PWA instalada
 // funcione sin conexión. Al cambiar assets, subir el número de versión.
-const CACHE = "tareas-nfc-v11";
+const CACHE = "tareas-nfc-v13";
 const ASSETS = [
   "./",
   "./index.html",
@@ -17,7 +17,15 @@ const ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(ASSETS)).then(() => self.skipWaiting())
+    // Precarga sin pasar por la caché HTTP: tras publicar, la copia cacheada
+    // del navegador/CDN puede ser la versión anterior durante unos minutos.
+    caches.open(CACHE).then(async (cache) => {
+      for (const asset of ASSETS) {
+        const res = await fetch(asset, { cache: "no-store" });
+        if (!res.ok) throw new Error("No se ha podido descargar " + asset);
+        await cache.put(asset, res);
+      }
+    }).then(() => self.skipWaiting())
   );
 });
 

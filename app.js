@@ -2,27 +2,28 @@
 
 const SETTINGS_KEY = "tareas-nfc.settings.v1";
 const DEMO_CARD_KEY = "tareas-nfc.demo-card.v1";
+// Marca de un solo uso (sessionStorage) que deja el botón «Forzar
+// actualización»: al recargar, el catálogo de tareas.json se sincroniza con
+// el guardado en este móvil conservando por delante los items personalizados
+// que no estén en el catálogo (y el PIN), en vez de ignorarlo.
+const FORCE_CATALOG_KEY = "tareas-nfc.force-catalog.v1";
 const HISTORY_LIMIT = 5;
 
 const DEFAULT_SETTINGS = {
   pinHash: null, // null = PIN inicial 1234
   tasks: [
-    { id: "t1", icon: "🛏️", name: "Tender la cama", points: 10 },
-    { id: "t2", icon: "🧸", name: "Recoger juguetes", points: 10 },
-    { id: "t3", icon: "🍽️", name: "Poner la mesa", points: 5 },
-    { id: "t4", icon: "🧼", name: "Lavar los platos", points: 15 },
-    { id: "t5", icon: "🧹", name: "Barrer el suelo", points: 15 },
-    { id: "t6", icon: "👕", name: "Ropa sucia al cesto", points: 5 },
-    { id: "t7", icon: "🗑️", name: "Sacar la basura", points: 10 },
-    { id: "t8", icon: "👩‍🍳", name: "Ayudar a cocinar", points: 20 },
+    { id: "t1", icon: "🗑️", name: "Tirar la basura", points: 5 },
+    { id: "t2", icon: "🧽", name: "Limpiar el polvo", points: 5 },
+    { id: "t3", icon: "🧹", name: "Barrer", points: 5 },
+    { id: "t4", icon: "🏠", name: "Casa ordenada", points: 5 },
+    { id: "t5", icon: "👚", name: "Ropa doblada", points: 5 },
+    { id: "t6", icon: "🛏️", name: "Hacer la cama", points: 1 },
+  ],
+  penalties: [
+    { id: "p1", icon: "😠", name: "Mala educación", points: -1 },
   ],
   rewards: [
-    { id: "r1", icon: "🎬", name: "Elegir la peli", points: 100 },
-    { id: "r2", icon: "🌳", name: "Salida al parque", points: 120 },
-    { id: "r3", icon: "📱", name: "30 min de tablet", points: 150 },
-    { id: "r4", icon: "🍕", name: "Elegir la cena", points: 180 },
-    { id: "r5", icon: "🍦", name: "Helado", points: 200 },
-    { id: "r6", icon: "🎁", name: "Juguete pequeño", points: 500 },
+    { id: "r1", icon: "🎁", name: "Juguete caro", points: 400 },
   ],
 };
 
@@ -48,7 +49,7 @@ const HAD_SAVED_SETTINGS = (() => {
 })();
 // Catálogo (tareas/premios) por defecto: primero el del código; si hay un
 // tareas.json en el servidor, ese pasa a ser la base (ver loadExternalCatalog).
-let catalogDefaults = { tasks: clone(DEFAULT_SETTINGS.tasks), rewards: clone(DEFAULT_SETTINGS.rewards) };
+let catalogDefaults = { tasks: clone(DEFAULT_SETTINGS.tasks), penalties: clone(DEFAULT_SETTINGS.penalties), rewards: clone(DEFAULT_SETTINGS.rewards) };
 let currentCard = null;
 let cardSignature = null; // firma (base64url) del token leído de la tarjeta actual
 let cardSigningInput = null; // "v1.cabecera.payload" sobre el que se calculó la firma
@@ -66,6 +67,7 @@ function loadSettings() {
     return {
       pinHash: parsed.pinHash ?? null,
       tasks: Array.isArray(parsed.tasks) && parsed.tasks.length ? parsed.tasks : clone(DEFAULT_SETTINGS.tasks),
+      penalties: Array.isArray(parsed.penalties) ? parsed.penalties : clone(DEFAULT_SETTINGS.penalties),
       rewards: Array.isArray(parsed.rewards) && parsed.rewards.length ? parsed.rewards : clone(DEFAULT_SETTINGS.rewards),
     };
   } catch {
@@ -80,29 +82,68 @@ function saveSettings() {
 function sanitizeCatalog(data) {
   const src = (data && data.settings) || data;
   if (!src || !Array.isArray(src.tasks) || !Array.isArray(src.rewards)) return null;
-  const clean = (items) => items.map((item) => ({
-    id: String(item?.id || uid()),
-    icon: String(item?.icon || "⭐").slice(0, 8),
-    name: String(item?.name || "").trim().slice(0, 40),
-    points: Math.floor(Number(item?.points) || 0),
-  })).filter((item) => item.name && item.points > 0 && item.points <= 9999);
+  const clean = (items, negative = false) => items.map((item) => {
+    const raw = Math.floor(Number(item?.points) || 0);
+    return {
+      id: String(item?.id || uid()),
+      icon: String(item?.icon || "⭐").slice(0, 8),
+      name: String(item?.name || "").trim().slice(0, 40),
+      // Las penalizaciones se guardan siempre negativas (se admite dar el valor en positivo).
+      points: negative ? -Math.abs(raw) : raw,
+    };
+  }).filter((item) => item.name && (negative
+    ? item.points < 0 && item.points >= -9999
+    : item.points > 0 && item.points <= 9999));
   const tasks = clean(src.tasks);
   const rewards = clean(src.rewards);
-  return tasks.length && rewards.length ? { tasks, rewards } : null;
+  const penalties = Array.isArray(src.penalties) ? clean(src.penalties, true) : clone(DEFAULT_SETTINGS.penalties);
+  return tasks.length && rewards.length ? { tasks, penalties, rewards } : null;
+}
+
+// Items personalizados de este móvil sobre el catálogo nuevo: los que tenía
+// guardados y cuyo nombre no está en el catálogo (se comparan sin distinción
+// de mayúsculas; un item del catálogo retocado a mano conserva su nombre, así
+// que manda la versión del archivo). Van por delante, en su orden guardado y
+// sin duplicados por nombre.
+function mergedWithCustoms(savedItems, catalogItems) {
+  const catalogNames = new Set(catalogItems.map((item) => item.name.trim().toLowerCase()));
+  const seen = new Set();
+  const customs = [];
+  for (const item of Array.isArray(savedItems) ? savedItems : []) {
+    const key = String(item?.name || "").trim().toLowerCase();
+    if (!key || catalogNames.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    customs.push(clone(item));
+  }
+  return [...customs, ...clone(catalogItems)];
 }
 
 // Lee tareas.json (raíz del repo, editable a mano o desde GitHub).
 // Precedencia: si este móvil ya guardó ajustes a mano, mandan esos; si no,
-// el catálogo del archivo. Sin conexión/red, quedan los valores del código.
+// el catálogo del archivo. Excepción: tras «Forzar actualización» (marca en
+// sessionStorage) el catálogo del archivo se sincroniza con el guardado
+// conservando por delante los items personalizados (ver mergedWithCustoms) y
+// el resultado queda guardado. Sin conexión/red, quedan los valores del código.
 async function loadExternalCatalog() {
+  let forceCatalog = false;
+  try { forceCatalog = sessionStorage.getItem(FORCE_CATALOG_KEY) === "1"; } catch { /* sin sessionStorage no hay forzado */ }
   try {
     const res = await fetch("./tareas.json", { cache: "no-store" });
     if (!res.ok) return;
     const catalog = sanitizeCatalog(await res.json());
     if (!catalog) return;
     catalogDefaults = catalog;
-    if (!HAD_SAVED_SETTINGS) {
+    if (forceCatalog) {
+      settings.tasks = HAD_SAVED_SETTINGS ? mergedWithCustoms(settings.tasks, catalog.tasks) : clone(catalog.tasks);
+      settings.penalties = HAD_SAVED_SETTINGS ? mergedWithCustoms(settings.penalties, catalog.penalties) : clone(catalog.penalties);
+      settings.rewards = HAD_SAVED_SETTINGS ? mergedWithCustoms(settings.rewards, catalog.rewards) : clone(catalog.rewards);
+      // Se guarda el resultado (el PIN de settings se conserva) y se consume
+      // la marca; si la descarga falla, la marca queda para reintentar tras recargar.
+      saveSettings();
+      try { sessionStorage.removeItem(FORCE_CATALOG_KEY); } catch { /* nada */ }
+    } else if (!HAD_SAVED_SETTINGS) {
       settings.tasks = clone(catalog.tasks);
+      settings.penalties = clone(catalog.penalties);
       settings.rewards = clone(catalog.rewards);
     }
   } catch {
@@ -350,6 +391,13 @@ function applyAction(state, action) {
     next.points -= action.points;
     next.rewards += 1;
     next.history.push({ d: -action.points, r: action.name, k: "reward" });
+  } else if (action.type === "penalty") {
+    // Resta hasta dejar el saldo en 0 (nunca negativo); en el historial va lo realmente restado,
+    // para que «Deshacer» reponga exactamente eso.
+    const deduction = Math.min(next.points, Math.abs(Math.floor(Number(action.points) || 0)));
+    if (!deduction) throw new Error("No hay puntos que restar.");
+    next.points -= deduction;
+    next.history.push({ d: -deduction, r: action.name, k: "penalty" });
   } else if (action.type === "manual") {
     if (action.delta < 0 && next.points < -action.delta) throw new Error("No hay puntos suficientes para restar eso.");
     next.points += action.delta;
@@ -478,6 +526,23 @@ function renderActions() {
     taskGrid.appendChild(btn);
   }
 
+  const penaltyGrid = $("penaltyGrid");
+  penaltyGrid.innerHTML = "";
+  const penalties = Array.isArray(settings.penalties) ? settings.penalties : [];
+  if (!penalties.length) {
+    penaltyGrid.innerHTML = '<span class="muted">Sin penalizaciones definidas.</span>';
+  }
+  for (const penalty of penalties) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "action-btn penalty-btn";
+    btn.disabled = busy || !currentCard || currentCard.points <= 0;
+    btn.innerHTML = '<span class="icon">' + escapeHtml(penalty.icon) + "</span><span>" + escapeHtml(penalty.name) + '</span><span class="cost">' + penalty.points + " ⭐</span>";
+    btn.addEventListener("click", () =>
+      performAction({ type: "penalty", name: penalty.name, points: penalty.points }, "📶 Acerca la tarjeta para guardar " + penalty.points + " ⭐…"));
+    penaltyGrid.appendChild(btn);
+  }
+
   const rewardGrid = $("rewardGrid");
   rewardGrid.innerHTML = "";
   for (const reward of settings.rewards) {
@@ -497,13 +562,13 @@ function renderActions() {
   if (rewriteBtn) rewriteBtn.disabled = busy || !currentCard;
 }
 
-function editorRow(item) {
+function editorRow(item, negative = false) {
   const row = document.createElement("div");
   row.className = "editor-row";
   row.innerHTML =
     '<input class="icon-input" type="text" maxlength="4" value="' + escapeHtml(item.icon) + '" aria-label="Icono">' +
     '<input class="name-input" type="text" maxlength="40" value="' + escapeHtml(item.name) + '" aria-label="Nombre">' +
-    '<input class="points-input" type="number" min="1" max="9999" value="' + item.points + '" aria-label="Puntos">' +
+    '<input class="points-input" type="number" min="' + (negative ? "-9999" : "1") + '" max="' + (negative ? "-1" : "9999") + '" value="' + item.points + '" aria-label="Puntos">' +
     '<button type="button" class="danger small-btn delete-btn">🗑️</button>';
   row.querySelector(".delete-btn").addEventListener("click", () => row.remove());
   return row;
@@ -513,18 +578,22 @@ function renderEditors() {
   const taskEditor = $("taskEditor");
   taskEditor.innerHTML = "";
   settings.tasks.forEach((t) => taskEditor.appendChild(editorRow(t)));
+  const penaltyEditor = $("penaltyEditor");
+  penaltyEditor.innerHTML = "";
+  (Array.isArray(settings.penalties) ? settings.penalties : []).forEach((p) => penaltyEditor.appendChild(editorRow(p, true)));
   const rewardEditor = $("rewardEditor");
   rewardEditor.innerHTML = "";
   settings.rewards.forEach((r) => rewardEditor.appendChild(editorRow(r)));
 }
 
-function collectEditor(container) {
+function collectEditor(container, negative = false) {
   const items = [];
   container.querySelectorAll(".editor-row").forEach((row) => {
     const name = row.querySelector(".name-input").value.trim();
-    const points = Math.floor(Number(row.querySelector(".points-input").value) || 0);
+    const raw = Math.floor(Number(row.querySelector(".points-input").value) || 0);
+    const points = negative ? -Math.abs(raw) : raw;
     const icon = row.querySelector(".icon-input").value.trim() || "⭐";
-    if (name && points > 0) items.push({ id: uid(), icon, name, points });
+    if (name && (negative ? points < 0 : points > 0)) items.push({ id: uid(), icon, name, points });
   });
   return items;
 }
@@ -711,20 +780,31 @@ async function init() {
     }
   });
 
-  // Actualización forzada de la PWA: fuera service worker y cachés de la app,
-  // se vuelve a registrar y se recarga con un parámetro anti-caché.
+  // Actualización forzada: fuera service worker y cachés de la app, marca
+  // para que al recargar el catálogo de tareas.json se sincronice con el
+  // guardado en este móvil conservando los items personalizados por delante
+  // (sin esto, los ajustes guardados en el móvil lo ignoraban siempre) y
+  // recarga con un parámetro anti-caché. No se re-registra el SW aquí: lo hace
+  // el script de la página nueva al cargar, sin volver a precargar cachés
+  // antes de recargar.
   $("forceUpdateBtn").addEventListener("click", async () => {
+    if (!confirm("Se buscará la versión nueva de la app y el catálogo de tareas.json se sincronizará con este móvil: tus items personalizados se quedarán por delante y el PIN se conserva. ¿Continuar?")) return;
     const btn = $("forceUpdateBtn");
     btn.disabled = true;
     btn.textContent = "⏳ Actualizando…";
-    toast("🔄 Buscando la versión nueva de la app…");
+    toast("🔄 Buscando la versión nueva de la app y de las tareas…");
+    try { sessionStorage.setItem(FORCE_CATALOG_KEY, "1"); } catch { /* sin sessionStorage solo se actualiza la app */ }
     try {
       if ("serviceWorker" in navigator) {
-        const regs = await navigator.serviceWorker.getRegistrations();
-        await Promise.all(regs.map((r) => r.unregister()));
-        const keys = await caches.keys();
-        await Promise.all(keys.filter((k) => k.startsWith("tareas-nfc")).map((k) => caches.delete(k)));
-        await navigator.serviceWorker.register("./sw.js").catch(() => {});
+        const cleanup = (async () => {
+          const regs = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(regs.map((r) => r.unregister()));
+          const keys = await caches.keys();
+          await Promise.all(keys.filter((k) => k.startsWith("tareas-nfc")).map((k) => caches.delete(k)));
+        })();
+        // Si desregistrar/borrar cachés se atasca, se recarga igual a los 3 s:
+        // este botón no debe quedarse esperando al service worker.
+        await Promise.race([cleanup, new Promise((r) => setTimeout(r, 3000))]);
       }
     } catch {
       // Sin SW tampoco pasa nada: la recarga anti-caché de abajo basta.
@@ -749,15 +829,19 @@ async function init() {
 
   $("addTaskBtn").addEventListener("click", () =>
     $("taskEditor").appendChild(editorRow({ icon: "⭐", name: "", points: 10 })));
+  $("addPenaltyBtn").addEventListener("click", () =>
+    $("penaltyEditor").appendChild(editorRow({ icon: "😠", name: "", points: -1 }, true)));
   $("addRewardBtn").addEventListener("click", () =>
     $("rewardEditor").appendChild(editorRow({ icon: "🎁", name: "", points: 100 })));
 
   $("saveSettingsBtn").addEventListener("click", () => {
     if (!requireUnlocked()) return;
     const tasks = collectEditor($("taskEditor"));
+    const penalties = collectEditor($("penaltyEditor"), true);
     const rewards = collectEditor($("rewardEditor"));
     if (!tasks.length || !rewards.length) { toast("Deja al menos una tarea y un premio.", true); return; }
     settings.tasks = tasks;
+    settings.penalties = penalties;
     settings.rewards = rewards;
     saveSettings();
     renderEditors();
@@ -770,6 +854,7 @@ async function init() {
     if (!confirm("¿Restaurar tareas, premios y PIN (1234) por defecto?")) return;
     settings = clone(DEFAULT_SETTINGS);
     settings.tasks = clone(catalogDefaults.tasks);
+    settings.penalties = clone(catalogDefaults.penalties || DEFAULT_SETTINGS.penalties);
     settings.rewards = clone(catalogDefaults.rewards);
     unlocked = false;
     saveSettings();
@@ -804,6 +889,15 @@ async function init() {
       settings = {
         pinHash: incoming.pinHash ?? null,
         tasks: incoming.tasks,
+        // Copias antiguas no traen penalizaciones: se ponen las de por defecto.
+        penalties: Array.isArray(incoming.penalties)
+          ? incoming.penalties.map((item) => ({
+              id: String(item?.id || uid()),
+              icon: String(item?.icon || "⭐"),
+              name: String(item?.name || ""),
+              points: -Math.abs(Math.floor(Number(item?.points) || 0)),
+            })).filter((item) => item.name && item.points < 0)
+          : clone(DEFAULT_SETTINGS.penalties),
         rewards: incoming.rewards,
       };
       saveSettings();

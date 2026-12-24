@@ -74,6 +74,12 @@
         </section>
 
         <section class="panel">
+          <h2>⛔ Penalizaciones</h2>
+          <p class="muted">Resta puntos del saldo (nunca por debajo de 0) y acerca otra vez la tarjeta para guardar.</p>
+          <div id="penaltyGrid" class="action-grid"></div>
+        </section>
+
+        <section class="panel">
           <h2>🎁 Premios</h2>
           <p class="muted">Solo se canjean si hay puntos suficientes y con el control parental desbloqueado.</p>
           <div id="rewardGrid" class="action-grid"></div>
@@ -122,7 +128,7 @@
 
         <div class="settings-block">
           <h3>📱 Aplicación</h3>
-          <p class="muted small">Si no ves los últimos cambios, fuerza la actualización: se borra la caché de la app instalada y se recarga la versión nueva.</p>
+          <p class="muted small">Si no ves los últimos cambios, fuerza la actualización: se borra la caché de la app instalada, se recarga la versión nueva y el catálogo de tareas.json se sincroniza con el de este móvil conservando por delante tus items personalizados (el PIN se conserva).</p>
           <button id="forceUpdateBtn" type="button" class="secondary">🔄 Forzar actualización</button>
         </div>
 
@@ -137,6 +143,12 @@
         <div class="settings-block">
           <div class="row between"><h3>✅ Tareas</h3><button id="addTaskBtn" type="button" class="secondary small-btn">+ Añadir tarea</button></div>
           <div id="taskEditor"></div>
+        </div>
+
+        <div class="settings-block">
+          <div class="row between"><h3>⛔ Penalizaciones</h3><button id="addPenaltyBtn" type="button" class="secondary small-btn">+ Añadir penalización</button></div>
+          <div id="penaltyEditor"></div>
+          <p class="muted small">Los puntos se guardan en negativo (p. ej. -1) y restan del saldo sin bajar de 0.</p>
         </div>
 
         <div class="settings-block">

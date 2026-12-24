@@ -6,7 +6,9 @@
   <title>Imprimir tarjetas — Tareas NFC</title>
   <style>
     /* Plantilla de impresión independiente de la app (no forma parte de la PWA).
-       Cada tarjeta mide 85,6 x 53,98 mm (tamaño tarjeta de crédito).
+       La tarjeta física mide 85,6 x 53,98 mm (tamaño tarjeta de crédito);
+       se imprime 1 mm mayor en ambos ejes (86,6 x 54,98 mm) y el contorno
+       es una línea discontinua fina para recortar por ella.
        Anverso y reverso van uno junto al otro en la misma hoja A4. */
     * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: #e9e6f5; color: #16121f; }
@@ -35,9 +37,9 @@
     .cut .cm::after { bottom: -8px; right: -8px; border-width: 0 1.5px 1.5px 0; }
 
     .card {
-      width: 85.6mm; height: 53.98mm;
+      width: 86.6mm; height: 54.98mm;
       background: #fff; color: #000;
-      border: 0.6mm solid #000; border-radius: 4mm;
+      border: 0.25mm dashed #888; border-radius: 4mm;
       padding: 4mm 5mm;
       display: flex; flex-direction: column; justify-content: space-between;
       overflow: hidden;
@@ -75,7 +77,7 @@
 <body>
   <section class="controls no-print">
     <h1>🖨️ Imprimir adhesivos para las tarjetas</h1>
-    <p>Escribe el nombre y elige el avatar de cada niño. Los avatares son dibujos en contorno (blanco y negro) para que los coloree. Las tarjetas miden <strong>85,6 × 53,98 mm</strong> (tamaño tarjeta de crédito) y el anverso y el reverso (con banda magnética) se imprimen <strong>uno junto al otro en la misma hoja A4</strong>, para recortar y pegar en una tarjeta adhesiva de una sola cara.</p>
+    <p>Escribe el nombre y elige el avatar de cada niño. Los avatares son dibujos en contorno (blanco y negro) para que los coloree. Las tarjetas físicas miden <strong>85,6 × 53,98 mm</strong> (tamaño tarjeta de crédito); se imprimen <strong>1 mm mayores en ambos ejes (86,6 × 54,98 mm)</strong>, con el contorno en una línea discontinua fina para recortar por ella. El anverso y el reverso (con banda magnética) se imprimen <strong>uno junto al otro en la misma hoja A4</strong>, para recortar y pegar en una tarjeta adhesiva de una sola cara.</p>
     <div class="row">
       <label class="field">Tarjeta 1 · Nombre
         <input class="nombre-input" id="name1" type="text" value="Nombre 1" maxlength="14">
@@ -109,7 +111,7 @@
     <div class="row">
       <button class="print" type="button" onclick="window.print()">🖨️ Imprimir</button>
     </div>
-    <p class="hint">En el diálogo de impresión elige <strong>tamaño real / 100 %</strong> (no «Ajustar a la página») y deja los márgenes predeterminados. Después recorta las 4 piezas por las marcas de corte y pega cada anverso en el frente de su tarjeta y su reverso en la parte de atrás.</p>
+    <p class="hint">En el diálogo de impresión elige <strong>tamaño real / 100 %</strong> (no «Ajustar a la página») y deja los márgenes predeterminados. Después recorta las 4 piezas por la línea discontinua fina del contorno (las marcas de las esquinas son solo una referencia) y pega cada anverso en el frente de su tarjeta y su reverso en la parte de atrás.</p>
   </section>
 
   <main class="sheet" aria-label="Anversos y reversos para recortar">
